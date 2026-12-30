@@ -67,8 +67,11 @@ export function toRawFix(location: PluginLocation): RawFix {
     acc: location.accuracy,
     spd: location.speed,
     hdg: location.bearing,
-    // The plugin exposes neither, so acquisition falls back to altitude
-    // and accuracy exactly as on the web (core/acquisition.ts).
+    // The plugin exposes neither (checked 2026-12-30: its Location type has
+    // no satellite count or provider), so acquisition falls back to altitude
+    // and accuracy exactly as on the web (core/acquisition.ts). Filling these
+    // needs an Android-side change; until then the source filter has no input
+    // on the APK either (REQ-CLN-5).
     satellites: null,
     provider: null,
   };

@@ -1,6 +1,6 @@
 # GPS Logger — Requirements
 
-**Status:** draft 4
+**Status:** draft 5
 **Date:** 2026-12-30
 **Related:** [AppType_Analysis.md](AppType_Analysis.md), [Requirements_Analysis.md](Requirements_Analysis.md)
 
@@ -11,6 +11,8 @@
 > Draft 3 adds accelerometer logging. Every log, route and performance, records the device's accelerometer alongside its GPS fixes (§11).
 >
 > Draft 4 adds a CSV export of both streams (§4.3, REQ-EXP-11 to REQ-EXP-23). GPX and KML are unchanged.
+>
+> Draft 5 adds track cleaning (§12), decided on 2026-12-30. Every fix is still stored unchanged. The app now flags suspect fixes and computes all statistics from the accepted fixes only, so stationary drift is no longer counted as distance. The CSV goes to format version 2 (REQ-EXP-24), and GPX carries the fix accuracy (REQ-EXP-8).
 
 ---
 
@@ -31,8 +33,8 @@
 | ID | Requirement |
 |---|---|
 | REQ-GEN-1 | The app shall record GPS position tracks while the user is driving a car, riding a motorbike, cycling, or engaged in any other form of movement. |
-| REQ-GEN-2 | Expected speed ranges: bicycle 10–30 km/h, car 30–150 km/h, motorbike 30–200 km/h. |
-| REQ-GEN-3 | The app is a recorder. Cleaning up tracks — removing stationary drift, altitude noise and speed outliers — is expected to be done afterwards in other tools, and is not a requirement of this app. |
+| REQ-GEN-2 | Expected speed ranges: bicycle 10–30 km/h, car 30–150 km/h, motorbike 30–200 km/h. These are expected values. The plausibility limits used by track cleaning are in REQ-CLN-11. |
+| REQ-GEN-3 | The app records every fix unchanged (REQ-STO-2). It also flags suspect fixes and computes its statistics from the accepted fixes (§12). Altitude noise is not filtered, and is left to other tools. |
 
 ## 3. Recording controls
 
@@ -131,13 +133,13 @@ The highlight on the combined button means *a log is open*. Whether that log is 
 | REQ-EXP-5 | The app shall not require a Google account, cloud sign-in, or any stored credentials. Cloud destinations are reached through the device's share sheet, not through a direct integration with any cloud provider's API. |
 | REQ-EXP-6 | Where the share sheet is unavailable, Export shall fall back to a plain file download. |
 | REQ-EXP-7 | Exporting shall not alter or delete the stored log; a log may be exported any number of times and in either format. |
-| REQ-EXP-8 | GPX export shall write one `<trkpt>` per recorded position, each carrying `<ele>` and `<time>`. |
+| REQ-EXP-8 | GPX export shall write one `<trkpt>` per recorded position, each carrying `<ele>` and `<time>`, and an extension element `<acc>` (in the namespace `urn:gpslogger:ext:1`, declared on the root element) holding the fix's horizontal accuracy in metres. Standard readers ignore the extension. Flags and cleaning results are not exported to GPX (decision D-S4). |
 | REQ-EXP-9 | KML export is a route export only. It is not required to carry timestamps or per-point data, and a plain `<LineString>` is acceptable. GPX (REQ-EXP-8) is the format that preserves the full log. |
 | REQ-EXP-10 | Exported files shall always use the units defined by their file formats — decimal degrees for coordinates and **metres** for altitude — irrespective of the display units chosen in Settings. The unit setting (REQ-SET-1) affects the user interface only and shall not reach the export serialisers. |
 | REQ-EXP-11 | Export shall offer a **CSV** export of the selected log, as a separate action from the format configured in Settings. GPX and KML are unchanged (REQ-EXP-8, REQ-EXP-9). Performance logs may also be exported as CSV (REQ-ACC-160). |
 | REQ-EXP-12 | The CSV file shall contain one row for each stored position fix and one row for each stored accelerometer reading. |
 | REQ-EXP-13 | Rows shall be in ascending time order, by each row's own time. Where a fix and a reading have the same time, the fix shall come first. The two streams need not be synchronised. |
-| REQ-EXP-14 | The first row shall be a header naming the columns, in this order: `type`, `t_ms`, `time_utc`, `lat`, `lon`, `alt_m`, `acc_m`, `spd_mps`, `hdg_deg`, `x_mps2`, `y_mps2`, `z_mps2`. |
+| REQ-EXP-14 | The first row shall be a header naming the columns, in this order: `type`, `t_ms`, `time_utc`, `lat`, `lon`, `alt_m`, `acc_m`, `spd_mps`, `hdg_deg`, `x_mps2`, `y_mps2`, `z_mps2` (format version 1). Format version 2 appends four columns, defined in REQ-EXP-24. The first twelve columns keep their positions in version 2. |
 | REQ-EXP-15 | Each row shall state its `type` (`fix` or `motion`) and its time as epoch milliseconds (`t_ms`) and as ISO 8601 UTC (`time_utc`). Cells that do not apply to the row's type shall be empty. Times are UTC only; the device's time zone shall not appear in the file. |
 | REQ-EXP-16 | Numbers shall use a decimal point and the SI units of REQ-EXP-10, to fixed precision: coordinates to 7 decimal places; `alt_m`, `acc_m` and `hdg_deg` to 1; `spd_mps` to 2; accelerometer values to 3. A missing value shall be an empty cell, never zero. |
 | REQ-EXP-17 | The file shall be named after the log with the extension `.csv` (REQ-EXP-2), shared with MIME type `text/csv`. Lines shall end with CRLF. No value shall be quoted, because none contains free text. |
@@ -145,8 +147,9 @@ The highlight on the combined button means *a log is open*. Whether that log is 
 | REQ-EXP-19 | A log with no accelerometer readings shall export fix rows only, under the same header. |
 | REQ-EXP-20 | The CSV shall be prepared when the log is selected, and the share button shall be enabled only once it is ready, so that the share sheet opens within the tap (REQ-EXP-3). |
 | REQ-EXP-21 | The CSV file is intended for analysis by programs, including scripts and AI-generated tools, rather than for spreadsheet applications. No row limit applies to it: it holds every fix and reading of the log, however many there are. |
-| REQ-EXP-22 | The column names, their order, their units, the time formats and the precision in REQ-EXP-14 to REQ-EXP-16 make up the file format. A change to any of them shall be recorded in these requirements as a new format version, and shall not be made silently. |
+| REQ-EXP-22 | The column names, their order, their units, the time formats and the precision in REQ-EXP-14 to REQ-EXP-16 make up the file format. A change to any of them shall be recorded in these requirements as a new format version, and shall not be made silently. Version 2 (REQ-EXP-24) is the change recorded on 2026-12-30. |
 | REQ-EXP-23 | The file has no fixed rate. Fixes and readings each arrive at the rate the device delivers, which varies, and the two streams are independent. Timing shall be read from `t_ms`, not from row position or an assumed interval. |
+| REQ-EXP-24 | Format version 2 appends four columns after `z_mps2`, in this order: `satellites`, `provider`, `flags` and `segment`. (a) `satellites` is an integer count of satellites, empty where the device does not report it (always on the PWA). (b) `provider` is `gps`, `network` or `fused`, empty where not reported; any other value is written empty. (c) `flags` lists the cleaning codes that apply to the row, separated by `;`, from `ACC_HIGH`, `SRC_NON_GNSS`, `SAT_LOW`, `SPEED_GATE`, `STOP`, `STALE` and `STOP_CHECK`; empty when no code applies. (d) `segment` is an integer from 0, incremented at each gap over 60 s between consecutive records and at each pause (REQ-REC-7). Motion rows leave `satellites`, `provider` and `flags` empty, and fill `segment` from their time. `segment` is computed when the file is written and is not stored. The header has 16 columns in version 2 and 12 in version 1 (REQ-EXP-22). |
 
 ### 4.4 Log view tabs
 
@@ -172,6 +175,9 @@ The highlight on the combined button means *a log is open*. Whether that log is 
 | REQ-STAT-2 | While logging is active, the panel shall show statistics for the current log. |
 | REQ-STAT-3 | While logging is not active, the panel shall show statistics for the most recent log. |
 | REQ-STAT-14 | Where no logs exist, the panel shall show an empty state and no statistics. |
+| REQ-STAT-20 | Every statistic shown or stored shall be computed from the accepted fixes (§12). No raw statistic shall be shown or stored. The panel shall show the number of fixes excluded beside the statistics (REQ-CLN-13). |
+| REQ-STAT-21 | The panel shall show, in addition to the statistics above: **stopped time** (time in stop periods, REQ-CLN-6); **signal loss** (total time in gaps over 60 s that are not stops, and the number of such gaps); and **data quality** (share of fixes accepted, median accuracy, fix rate as in REQ-GPS-6, time in stale fixes, and the share of stop time confirmed by the accelerometer). |
+| REQ-STAT-22 | While a log is recording, the statistics shall be labelled **provisional**, and shall be shown as final when the log is stopped. |
 
 The panel shall display:
 
@@ -181,7 +187,7 @@ The panel shall display:
 | REQ-STAT-5 | Overall time |
 | REQ-STAT-6 | Time while moving |
 | REQ-STAT-7 | Average speed |
-| REQ-STAT-8 | Maximum speed |
+| REQ-STAT-8 | Maximum speed (cleaned, REQ-STAT-18) |
 | ~~REQ-STAT-9~~ | *Withdrawn 2026-11-19 — average moving speed removed.* |
 | REQ-STAT-10 | Minimum height |
 | REQ-STAT-11 | Maximum height |
@@ -193,10 +199,10 @@ The panel shall display:
 | ID | Definition |
 |---|---|
 | REQ-STAT-15 | **Overall time** is the elapsed time from Start to Stop, excluding any intervals during which the log was paused. |
-| REQ-STAT-16 | **Time while moving** is the total time during which recorded speed was at least 0.5 m/s (1.8 km/h). |
+| REQ-STAT-16 | **Time while moving** is the total time during which the cleaned speed was at least 0.5 m/s (1.8 km/h), outside stop periods (REQ-CLN-7). |
 | REQ-STAT-17 | **Average speed** is total distance divided by overall time. |
-| REQ-STAT-18 | **Maximum speed** is the highest speed reported by the device during the log. |
-| REQ-STAT-19 | **Gained height** and **dropped height** are the sums of positive and negative altitude changes respectively, computed from recorded altitudes without filtering. These figures include GPS altitude noise and are expected to be refined externally (REQ-GEN-3). |
+| REQ-STAT-18 | **Maximum speed** is the highest speed among the accepted fixes (§12). Where the device reports a speed for an accepted fix, that speed is used; otherwise the speed between consecutive accepted fixes is used. No raw maximum is stored or shown. |
+| REQ-STAT-19 | **Gained height** and **dropped height** are the sums of positive and negative altitude changes between consecutive accepted fixes, respectively. Altitudes are not filtered, so the figures include GPS altitude noise (REQ-GEN-3). |
 
 ## 6. Settings
 
@@ -233,12 +239,18 @@ The panel shall display:
 | REQ-SET-11 | In the APK build, settings shall be stored using native preferences (`@capacitor/preferences`, backed by Android `SharedPreferences`) rather than `localStorage`, so that they survive a WebView data clear and are included in Android's app backup. |
 | REQ-SET-12 | Settings shall be accessed through a single interface with one implementation per build, so that the rest of the app is unaware of which store is in use. |
 
+### 6.5 Route activity
+
+| ID | Requirement |
+|---|---|
+| REQ-SET-13 | The user shall choose the activity used for the speed checks of route logs (REQ-CLN-11): walking, bicycle, car or motorbike. The default is car. The choice is stored as a setting (REQ-SET-9) and applies to all route logs. Changing it recalculates their statistics (REQ-CLN-14). Performance logs keep their own vehicle selector (REQ-ACC-7). |
+
 ## 7. Storage
 
 | ID | Requirement |
 |---|---|
 | REQ-STO-1 | Logs shall be stored locally on the device in IndexedDB. |
-| REQ-STO-2 | Each position fix shall be committed to storage as it is received, not buffered until the log is stopped. Accelerometer readings are committed in batches, as §11 describes (REQ-MOT-5). |
+| REQ-STO-2 | Each position fix shall be committed to storage as it is received, not buffered until the log is stopped. Accelerometer readings are committed in batches, as §11 describes (REQ-MOT-5). Cleaning flags (§12) are written afterwards, as an update to the stored fix. They never change a stored position, time, speed or altitude. |
 | REQ-STO-3 | Log metadata, position fixes and accelerometer readings shall be held in separate object stores, so that appending a fix or a reading does not require rewriting the whole log. |
 | REQ-STO-4 | The app shall request persistent storage (`navigator.storage.persist()`) so stored logs are not evicted by the browser. |
 | REQ-STO-5 | The Settings screen shall display current storage usage. |
@@ -252,7 +264,7 @@ The panel shall display:
 | REQ-GPS-1 | After **Start** is pressed, the app shall wait for a valid satellite fix before recording any position. |
 | REQ-GPS-2 | While waiting for a fix, the app shall display an "acquiring signal" indication. |
 | REQ-GPS-3 | No position shall be recorded while there is no GPS signal. |
-| REQ-GPS-4 | Loss and reacquisition of signal shall not be specially marked. The log is a single continuous track; gaps are left to be dealt with in other tools (REQ-GEN-3). |
+| REQ-GPS-4 | Loss and reacquisition of signal are not written into the track, which stays a single list of fixes. A gap over 60 s is marked as a segment in the CSV (REQ-EXP-24), counted as signal loss in the statistics (REQ-STAT-21), and not drawn as a line on the map (REQ-CLN-12). |
 | REQ-GPS-5 | Speed shall be taken from the value reported by the device where available, rather than derived from successive positions. |
 | REQ-GPS-6 | The app shall display a read-only indication of the rate at which position fixes are currently being received (e.g. "1.0 Hz"), so that a healthy or degraded signal is visible to the user. This is an indicator only and is not configurable (REQ-SET-3). |
 | REQ-GPS-7 | Fixes that carry no altitude value require no special handling. Height statistics (REQ-STAT-10…13) reflect whatever altitudes were recorded. |
@@ -313,6 +325,28 @@ Every log records the device's accelerometer alongside its GPS fixes: route logs
 | REQ-MOT-12 | Recovery (REQ-REC-15, REQ-REC-16) shall keep the readings that were committed before the interruption. Readings still waiting in memory are lost, which is at most the readings since the last batch of fixes, or 500 readings. |
 | REQ-MOT-13 | **Not met on the APK yet:** browsers stop delivering motion events while the page is hidden. Readings are therefore lost while the screen is off, even though GPS continues (REQ-BG-7). Logging readings with the screen off needs a native sensor, which is not part of this version. |
 | REQ-MOT-14 | **Not met on iOS yet:** Safari requires a motion permission request, which the app does not make. No readings are recorded there. iOS is not a target of this version (REQ-PLAT-1, REQ-PLAT-2). |
+
+## 12. Track cleaning and stops
+
+Introduced in draft 5 (decisions of 2026-12-30, from `GPS_statistics_improvement_plan.md`). The app keeps every fix unchanged, flags suspect fixes, and computes its statistics from the accepted fixes only. Values marked (provisional) are to be validated on a known route before they are called validated (REQ-CLN-15).
+
+| ID | Requirement |
+|---|---|
+| REQ-CLN-1 | Every fix shall be stored unchanged (REQ-STO-2). Cleaning adds flags to the stored fix and never changes its position, time, speed or altitude. |
+| REQ-CLN-2 | Cleaning shall run when a log is stopped, and when a stored log is opened and its cleaning version differs from the current one (REQ-CLN-14). |
+| REQ-CLN-3 | **Accuracy gate.** A fix whose horizontal accuracy is above 30 m shall be flagged `ACC_HIGH`. The limit is 30 m, not the 5 m of the performance start check (`READY_ACCURACY_M`), because a 5 m limit would reject many ordinary phone fixes while driving. A fix with no accuracy value is not flagged, and the number of such fixes is reported. |
+| REQ-CLN-4 | **Speed gate.** The reference position is the median latitude and longitude of the last 10 accepted fixes. A fix is accepted only if its distance from the reference is at most `vmax × Δt + L + 30 m`, where `vmax` is the limit for the route activity (REQ-CLN-11), Δt is the time between the newest accepted fix and the fix being tested, and `L` is the distance the median can lag the track, which is the median of the window's step speeds (capped at `vmax`) times the age of the window's median time. `L` keeps a steady drive from being rejected, and a single far-off fix cannot widen it. A fix that fails shall be flagged `SPEED_GATE`. |
+| REQ-CLN-5 | **Source filter (APK only).** A fix whose provider is `network` shall be flagged `SRC_NON_GNSS`. A fix reporting fewer than 4 satellites shall be flagged `SAT_LOW` (provisional). A value that is not reported is not flagged. The filter is not applied on the PWA. |
+| REQ-CLN-6 | **Stop.** A run of accepted fixes that lasts at least 60 s shall be a stop, provided every fix lies within 30 m of the median position of the fixes before it in the run (provisional). Each fix in the stop shall be flagged `STOP`. `STOP` is an annotation, not an error. |
+| REQ-CLN-7 | **Inside a stop**, the statistics shall use zero speed whatever the device reports, distance shall add nothing, and the time shall count as stopped time, not moving time. Overall time is not affected (REQ-STAT-15). |
+| REQ-CLN-8 | **Gap at the same place.** A gap over 60 s between two accepted fixes that are both within 30 m of each other shall count as a stop, not as signal loss. |
+| REQ-CLN-9 | **Stale fix.** Three or more consecutive fixes with identical latitude and longitude, at the stored precision, spanning at least 10 s, shall be flagged `STALE` and excluded from distance and speed (provisional). A period with no fixes is not stale. It is a gap, and REQ-CLN-12 applies. |
+| REQ-CLN-10 | **Accelerometer check.** Over a stop, the accelerometer shows motion when the spread of its acceleration magnitude is above a threshold set in the field test (phase 7). Where it shows motion, the stop shall not be applied: its fixes keep their normal statistics and shall be flagged `STOP_CHECK`. Where the screen is off on the APK (REQ-MOT-13), or no motion data exists, the stop rests on GPS alone, and the share of stop time confirmed by the accelerometer shall be reported (REQ-STAT-21). |
+| REQ-CLN-11 | **Limits by activity.** The speed limit `vmax` is 30 km/h for walking (provisional), 60 km/h for bicycle (provisional), and 300 km/h for car and motorbike (decided 2026-12-30). The limits shall be held in one module (REQ-ACC-110 pattern). |
+| REQ-CLN-12 | **Segments.** A gap over 60 s between consecutive accepted fixes ends a segment. No line shall be drawn across a gap on the map. The CSV records the segment (REQ-EXP-24). |
+| REQ-CLN-13 | **Statistics.** Distance, overall time, moving time, maximum speed, gained and dropped height shall be computed from accepted fixes only (REQ-STAT-20). The number of fixes excluded, by flag, shall be shown beside the statistics. |
+| REQ-CLN-14 | **Versions.** The stored statistics and performance results shall carry the cleaning algorithm version and the route activity used. When either differs from the current value, they shall be recalculated the next time the log is opened (as REQ-ACC-109). |
+| REQ-CLN-15 | **Validation.** Every value marked (provisional) in this section, and the thresholds in REQ-CLN-3 to REQ-CLN-11, are unverified until the cleaning has been run on a known route with a second receiver. Until then they shall be kept in one module, so that they can be changed without touching the screen code. |
 
 ---
 

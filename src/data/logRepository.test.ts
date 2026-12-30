@@ -1,7 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { computeStats } from '../core/statistics';
-import { T0, straightRun } from '../core/testFixtures';
+import { T0, straightRun, trackStatsOf } from '../core/testFixtures';
 import type { Fix } from '../core/types';
 import { LogRepository } from './logRepository';
 
@@ -111,7 +110,7 @@ describe('finalising (REQ-REC-5, REQ-REC-16)', () => {
     const fixes = fixesFor(log.id, 11);
     await repo.appendFixes(log.id, fixes);
 
-    const stats = computeStats(fixes, { startedAt: T0, endedAt: T0 + 10_000, pauses: [] });
+    const stats = trackStatsOf(fixes, { startedAt: T0, endedAt: T0 + 10_000, pauses: [] });
     const done = await repo.finaliseLog(log.id, {
       endedAt: T0 + 10_000,
       status: 'finished',
@@ -128,7 +127,7 @@ describe('finalising (REQ-REC-5, REQ-REC-16)', () => {
     const done = await repo.finaliseLog(log.id, {
       endedAt: T0 + 5_000,
       status: 'unfinished',
-      stats: computeStats([], { startedAt: T0, endedAt: T0 + 5_000, pauses: [] }),
+      stats: trackStatsOf([], { startedAt: T0, endedAt: T0 + 5_000, pauses: [] }),
     });
     expect(done.status).toBe('unfinished');
   });
@@ -140,7 +139,7 @@ describe('finalising (REQ-REC-5, REQ-REC-16)', () => {
     const done = await repo.finaliseLog(log.id, {
       endedAt: T0 + 9_000,
       status: 'unfinished',
-      stats: computeStats([], { startedAt: T0, endedAt: T0 + 9_000, pauses: [] }),
+      stats: trackStatsOf([], { startedAt: T0, endedAt: T0 + 9_000, pauses: [] }),
     });
 
     expect(done.pauses).toEqual([{ from: T0 + 2_000, to: T0 + 9_000 }]);
@@ -158,7 +157,7 @@ describe('recovering an interrupted log (REQ-REC-15)', () => {
     await repo.finaliseLog(log.id, {
       endedAt: T0 + 1_000,
       status: 'finished',
-      stats: computeStats([], { startedAt: T0, endedAt: T0 + 1_000, pauses: [] }),
+      stats: trackStatsOf([], { startedAt: T0, endedAt: T0 + 1_000, pauses: [] }),
     });
     expect(await repo.findOpenLog()).toBeUndefined();
   });
@@ -238,7 +237,7 @@ describe('a realistic log size', () => {
 
     expect(await repo.countPoints(log.id)).toBe(10_800);
 
-    const stats = computeStats(await repo.readPoints(log.id), {
+    const stats = trackStatsOf(await repo.readPoints(log.id), {
       startedAt: T0,
       endedAt: T0 + 10_799_000,
       pauses: [],

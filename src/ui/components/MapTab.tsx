@@ -11,18 +11,20 @@
  */
 
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { LatLon } from '../../core/geo';
+import { splitSegments } from '../../core/segments';
 import { simplifyToBudget } from '../../core/simplify';
-import type { Fix } from '../../core/types';
+import type { Fix, PauseInterval } from '../../core/types';
 
 /** Display budget (REQ-NAV-19). Panning stutters well before 10,000. */
 const MAX_TRACK_POINTS = 2_000;
 
 interface MapTabProps {
   fixes: readonly Fix[];
+  /** Pauses of the log: each one starts a new line on the map (D-S8). */
+  pauses?: readonly PauseInterval[];
 }
 
-export function MapTab({ fixes }: MapTabProps) {
+export function MapTab({ fixes, pauses = [] }: MapTabProps) {
   const container = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'offline' | 'failed'>(
     'loading',
@@ -44,11 +46,14 @@ export function MapTab({ fixes }: MapTabProps) {
         await import('leaflet/dist/leaflet.css');
         if (cancelled || !container.current) return;
 
-        const track: LatLon[] = simplifyToBudget(
-          fixes.map((f) => ({ lat: f.lat, lon: f.lon })),
-          MAX_TRACK_POINTS,
+        // One line per segment (REQ-CLN-12): no line is drawn across a gap.
+        const lines: [number, number][][] = splitSegments(fixes, pauses).map((segment) =>
+          simplifyToBudget(
+            segment.map((f) => ({ lat: f.lat, lon: f.lon })),
+            MAX_TRACK_POINTS,
+          ).map((p) => [p.lat, p.lon] as [number, number]),
         );
-        const latLngs = track.map((p) => [p.lat, p.lon] as [number, number]);
+        const latLngs = lines.flat();
 
         map = L.map(container.current, { attributionControl: true });
 
@@ -58,7 +63,9 @@ export function MapTab({ fixes }: MapTabProps) {
           attribution: '&copy; OpenStreetMap contributors',
         }).addTo(map);
 
-        const line = L.polyline(latLngs, { color: '#3987e5', weight: 4 }).addTo(map);
+        for (const points of lines) {
+          L.polyline(points, { color: '#3987e5', weight: 4 }).addTo(map!);
+        }
 
         // Start and end, so the direction of travel is readable.
         const first = latLngs[0];
@@ -74,7 +81,7 @@ export function MapTab({ fixes }: MapTabProps) {
             .addTo(map);
         }
 
-        map.fitBounds(line.getBounds(), { padding: [24, 24] });
+        map.fitBounds(L.latLngBounds(latLngs), { padding: [24, 24] });
         setStatus('ready');
       } catch {
         if (!cancelled) setStatus('failed');

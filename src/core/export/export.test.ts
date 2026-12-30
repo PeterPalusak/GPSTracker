@@ -166,3 +166,29 @@ describe('a realistic export', () => {
     expect(file.text.length).toBeLessThan(3_000_000);
   });
 });
+
+describe('GPX accuracy extension (REQ-EXP-8)', () => {
+  const log: LogMeta = {
+    id: 'g1', name: '20261230-0900', startedAt: T0, endedAt: T0 + 2000, status: 'finished',
+    pauses: [], stats: null, pointCount: 2,
+  };
+
+  it('declares the namespace on the root and writes the accuracy of each fix', () => {
+    const fixes = [fixAt(0, 0, 0, { acc: 8.04 }), fixAt(1, 1000, 10, { acc: 12.3 })];
+    const gpx = toGpx(log, fixes);
+    expect(gpx).toContain('xmlns:gpsl="urn:gpslogger:ext:1"');
+    expect(gpx).toContain('<gpsl:acc>8.0</gpsl:acc>');
+    expect(gpx).toContain('<gpsl:acc>12.3</gpsl:acc>');
+  });
+
+  it('omits the extension where the device reported no accuracy, rather than writing zero', () => {
+    const gpx = toGpx(log, [fixAt(0, 0, 0, { acc: null })]);
+    expect(gpx).not.toContain('<gpsl:acc>');
+    expect(gpx).not.toContain('<extensions>');
+  });
+
+  it('keeps one track segment, so gaps are not marked (REQ-GPS-4)', () => {
+    const gpx = toGpx(log, [fixAt(0, 0, 0), fixAt(1, 200_000, 0)]);
+    expect(gpx.match(/<trkseg>/g)).toHaveLength(1);
+  });
+});

@@ -8,6 +8,7 @@
 
 import { useEffect, useState } from 'preact/hooks';
 import { analysePerformance, type PerformanceResults } from '../core/performance/analysis';
+import { CLEANING_VERSION } from '../core/cleaning/constants';
 import { ANALYSIS_VERSION, DEFAULT_VEHICLE } from '../core/performance/constants';
 import type { LogMeta } from '../core/types';
 import type { LogRepository } from '../data/logRepository';
@@ -24,7 +25,12 @@ export async function analyseAndCache(
 ): Promise<PerformanceResults> {
   const vehicle = log.vehicle ?? DEFAULT_VEHICLE;
   const cached = log.performance;
-  if (cached && cached.version === ANALYSIS_VERSION && cached.vehicle === vehicle) {
+  if (
+    cached &&
+    cached.version === ANALYSIS_VERSION &&
+    cached.vehicle === vehicle &&
+    cached.cleaningVersion === CLEANING_VERSION
+  ) {
     return cached;
   }
   const fixes = await repository.readPoints(log.id);

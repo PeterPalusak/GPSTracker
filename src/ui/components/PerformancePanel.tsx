@@ -140,6 +140,7 @@ export function PerformancePanel({ log, results, loading, kind, sharer }: Perfor
         {results.phases.length} acceleration {results.phases.length === 1 ? 'phase' : 'phases'} ·{' '}
         {results.brakings.length} braking {results.brakings.length === 1 ? 'event' : 'events'}
         {summary.interruptedBraking > 0 && ` · ${summary.interruptedBraking} braking interrupted`}
+        {` · ${summary.excludedCleaning} fixes excluded by cleaning`}
         {` · ${summary.excludedAccuracy} fixes dropped for accuracy`}
         {` · ${results.readyAt === null ? 'Ready never reached' : 'Ready reached'}`}
       </p>

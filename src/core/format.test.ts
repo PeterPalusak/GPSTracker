@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  formatAltitude,
-  formatDistance,
-  formatDuration,
-  formatFixRate,
-  formatSpeed,
-  statisticRows,
-} from './format';
+import { formatAltitude, formatDistance, formatDuration, formatFixRate, formatSpeed, statisticRows, qualityRows } from './format';
 import { emptyStats } from './statistics';
+import { T0, trackStatsOf } from './testFixtures';
 import type { Stats } from './types';
 
 describe('formatDistance (REQ-SET-1)', () => {
@@ -94,8 +88,8 @@ describe('statisticRows (REQ-STAT-4…13)', () => {
     drop: 590,
   };
 
-  it('returns all nine metrics', () => {
-    expect(statisticRows(stats, 'km')).toHaveLength(9);
+  it('returns the nine metrics of REQ-STAT-4…13, and stopped time (REQ-STAT-21)', () => {
+    expect(statisticRows(stats, 'km')).toHaveLength(10);
   });
 
   it('no longer includes average moving speed (REQ-STAT-9 withdrawn)', () => {
@@ -117,7 +111,21 @@ describe('statisticRows (REQ-STAT-4…13)', () => {
 
   it('renders the empty state without blowing up (REQ-STAT-14)', () => {
     const rows = statisticRows(emptyStats(), 'km');
-    expect(rows).toHaveLength(9);
+    expect(rows).toHaveLength(10);
     expect(rows.find((r) => r.label === 'Min height')?.value).toBe('—');
+  });
+});
+
+describe('qualityRows (REQ-STAT-21)', () => {
+  it('reports excluded fixes and the signal gaps of a finished log', () => {
+    const fixes = [
+      { logId: 'L', seq: 0, t: T0, lat: 48, lon: 17, alt: null, acc: 5, spd: null, hdg: null },
+      { logId: 'L', seq: 1, t: T0 + 1000, lat: 48 + 5000 / 111_194.9, lon: 17, alt: null, acc: 5, spd: null, hdg: null },
+      { logId: 'L', seq: 2, t: T0 + 2000, lat: 48 + 10 / 111_194.9, lon: 17, alt: null, acc: 5, spd: null, hdg: null },
+    ];
+    const stats = trackStatsOf(fixes, { startedAt: T0, endedAt: T0 + 2000, pauses: [] });
+    const rows = qualityRows(stats, 'km');
+    expect(rows.find((r) => r.label === 'Excluded fixes')?.value).toBe('1 of 3');
+    expect(rows.find((r) => r.label === 'Signal gaps')?.value).toBe('0');
   });
 });

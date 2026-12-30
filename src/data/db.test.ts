@@ -48,6 +48,45 @@ describe('upgrading an existing database (REQ-STO-3)', () => {
   });
 });
 
+describe('upgrading a version 2 database (REQ-STO-7, §12)', () => {
+  it('keeps existing fixes, which read back with empty satellite, provider and flag fields', async () => {
+    const name = 'upgrade-from-v2';
+    const old = await openDB(name, 2, {
+      upgrade(db) {
+        const logs = db.createObjectStore('logs', { keyPath: 'id' });
+        logs.createIndex('by-status', 'status');
+        logs.createIndex('by-startedAt', 'startedAt');
+        const points = db.createObjectStore('points', { keyPath: ['logId', 'seq'] });
+        points.createIndex('by-log', 'logId');
+        db.createObjectStore('motion', { keyPath: ['logId', 'seq'] });
+      },
+    });
+    await old.put('logs', {
+      id: 'v2-log',
+      name: '20261119-0900',
+      startedAt: T0,
+      endedAt: T0 + 60_000,
+      status: 'finished',
+      pauses: [],
+      stats: null,
+      pointCount: 1,
+    });
+    // A fix as version 2 wrote it: no satellites, provider or flags.
+    await old.put('points', { logId: 'v2-log', seq: 0, t: T0, lat: 48, lon: 17, alt: null, acc: 5, spd: null, hdg: null });
+    old.close();
+
+    const repo = await LogRepository.open(name);
+    const points = await repo.readPoints('v2-log');
+    expect(points).toEqual([
+      { logId: 'v2-log', seq: 0, t: T0, lat: 48, lon: 17, alt: null, acc: 5, spd: null, hdg: null, satellites: null, provider: null, flags: [] },
+    ]);
+    const streamed = [];
+    for await (const fix of repo.streamPoints('v2-log')) streamed.push(fix);
+    expect(streamed).toEqual(points);
+    expect((await repo.getLog('v2-log'))?.name).toBe('20261119-0900');
+  });
+});
+
 describe('deleting a log (REQ-REC-13, REQ-MOT-8)', () => {
   it('removes its accelerometer samples along with its fixes and metadata', async () => {
     const repo = await LogRepository.open('delete-cascades');

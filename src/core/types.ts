@@ -8,6 +8,7 @@
  */
 
 import type { PerformanceResults } from './performance/analysis';
+import type { TrackStats } from './trackStats';
 
 /** What a log was recorded for. Route is the main recorder (REQ-NAV-1…). */
 export type LogType = 'route' | 'performance';
@@ -40,6 +41,30 @@ export type Units = 'km' | 'mi';
 /** Export format (REQ-SET-6…8). */
 export type ExportFormat = 'gpx' | 'kml';
 
+/** Position providers the app stores (REQ-EXP-24b). Anything else is stored as null. */
+export const FIX_PROVIDERS = ['gps', 'network', 'fused'] as const;
+export type FixProvider = (typeof FIX_PROVIDERS)[number];
+
+/** Keeps a provider token only if it is one the app stores; otherwise null. */
+export function asFixProvider(value: string | null | undefined): FixProvider | null {
+  return (FIX_PROVIDERS as readonly string[]).includes(value ?? '') ? (value as FixProvider) : null;
+}
+
+/**
+ * Cleaning flags (§12, REQ-EXP-24c). Each one is a reason, stored with the fix,
+ * for why the fix was excluded or annotated. Raw positions are never changed.
+ */
+export const CLEANING_FLAGS = [
+  'ACC_HIGH',
+  'SRC_NON_GNSS',
+  'SAT_LOW',
+  'SPEED_GATE',
+  'STOP',
+  'STALE',
+  'STOP_CHECK',
+] as const;
+export type CleaningFlag = (typeof CLEANING_FLAGS)[number];
+
 /** A single recorded position. Stored in the `points` object store. */
 export interface Fix {
   logId: string;
@@ -59,6 +84,41 @@ export interface Fix {
   spd: number | null;
   /** Degrees from true north, or null. */
   hdg: number | null;
+
+  /*
+   * Fields added in storage version 3. Optional so that records written before
+   * it still type-check; the repository fills in the defaults on read
+   * (withFixDefaults), so consumers see null and [] rather than undefined.
+   */
+
+  /** Satellites used, where the platform reports it (REQ-EXP-24a). */
+  satellites?: number | null;
+  /** Position provider, where the platform reports it (REQ-EXP-24b). */
+  provider?: FixProvider | null;
+  /** Cleaning flags (§12). Empty for a fix that no rule touched. */
+  flags?: CleaningFlag[];
+}
+
+/**
+ * One accelerometer reading, logged alongside the GPS fixes of the same log (REQ-MOT-1).
+ *
+ * Stored in the `motion` object store, keyed by [logId, seq]. Its own
+ * timestamp lets it be matched to a fix by time (REQ-MOT-3): the sensor runs many times
+ * faster than GPS, so readings are not attached to fixes.
+ */
+export interface MotionSample {
+  logId: string;
+  /** Monotonic within a log, starting at 0. Part of the compound key. */
+  seq: number;
+  /** Epoch milliseconds, UTC. */
+  t: number;
+  /**
+   * Metres per second squared, including gravity, in the device's own axes
+   * (not the vehicle's). Null where the device does not report that axis.
+   */
+  x: number | null;
+  y: number | null;
+  z: number | null;
 }
 
 /**
@@ -127,8 +187,11 @@ export interface LogMeta {
   endedAt: number | null;
   status: LogStatus;
   pauses: PauseInterval[];
-  /** Cached statistics, so opening a finished log does not rescan points. */
-  stats: Stats | null;
+  /**
+   * Cached statistics from accepted fixes, with the rules and activity used
+   * (§12). Recalculated when the rules or the activity change (REQ-CLN-14).
+   */
+  stats: TrackStats | null;
   pointCount: number;
 
   /*

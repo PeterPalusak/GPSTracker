@@ -8,6 +8,7 @@
 
 import { render } from 'preact';
 import { Recorder } from './app/recorder';
+import { routeActivityFrom } from './app/trackStatsCache';
 import { LogRepository } from './data/logRepository';
 import {
   createLocationSource,
@@ -30,7 +31,12 @@ async function main(): Promise<void> {
     createSettingsStore(),
   ]);
 
-  const recorder = new Recorder({ repository, source, motion });
+  const recorder = new Recorder({
+    repository,
+    source,
+    motion,
+    loadRouteActivity: routeActivityFrom(settingsStore),
+  });
 
   render(
     <App

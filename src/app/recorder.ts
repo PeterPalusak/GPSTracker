@@ -26,6 +26,10 @@ import type {
   Stats,
   VehicleType,
 } from '../core/types';
+import { asFixProvider } from '../core/types';
+import { ProvisionalGate } from '../core/cleaning/provisional';
+import type { RouteActivity } from '../core/cleaning/constants';
+import { activityForLog, computeTrackStats, type TrackStats } from '../core/trackStats';
 import type { LogRepository } from '../data/logRepository';
 import type {
   LocationErrorKind,
@@ -65,6 +69,12 @@ export interface RecorderOptions {
   motion?: MotionSource;
   /** Injectable clock, so tests do not depend on wall time. */
   now?: () => number;
+  /**
+   * The route activity chosen in Settings (REQ-SET-13), read when a log starts
+   * and stops. Read through a function so that a change in Settings applies to
+   * the next log without restarting the app. Defaults to car.
+   */
+  loadRouteActivity?: () => Promise<RouteActivity>;
 }
 
 type Listener = (snapshot: RecorderSnapshot) => void;
@@ -90,6 +100,9 @@ export class Recorder {
   private motionBuffer: MotionSample[] = [];
   private motionSeq = 0;
   private readonly gate = new AcquisitionGate();
+  /** Causal cleaning for the live panel only (plan §3.2). Stop uses computeTrackStats. */
+  private liveGate = new ProvisionalGate('car');
+  private readonly loadRouteActivity: () => Promise<RouteActivity>;
   private readonly meter = new FixRateMeter();
   private lastError: LocationErrorKind | null = null;
 
@@ -108,6 +121,7 @@ export class Recorder {
     this.source = options.source;
     this.motion = options.motion ?? null;
     this.now = options.now ?? (() => Date.now());
+    this.loadRouteActivity = options.loadRouteActivity ?? (async () => 'car');
   }
 
   // --- Observation ----------------------------------------------------------
@@ -134,7 +148,7 @@ export class Recorder {
       log: this.log,
       stats: this.currentStats(now),
       fixRateHz: this.recording === 'recording' ? this.meter.rate(now) : null,
-      pointCount: this.acc.count,
+      pointCount: this.seq,
       lastError: this.lastError,
     };
   }
@@ -187,6 +201,7 @@ export class Recorder {
       type: options.type,
       vehicle: options.vehicle,
     });
+    this.liveGate = new ProvisionalGate(await this.activityFor(this.log));
     this.pauses = [];
     this.acc = createAccumulator();
     this.seq = 0;
@@ -220,10 +235,11 @@ export class Recorder {
     const endedAt = this.now();
     this.closeOpenPause(endedAt);
 
-    const stats = finalise(this.acc, {
+    const stats = await this.finishStats(log.id, {
       startedAt: log.startedAt,
       endedAt,
       pauses: this.pauses,
+      activity: await this.activityFor(log),
     });
 
     await this.repo.setPauses(log.id, this.pauses);
@@ -339,20 +355,41 @@ export class Recorder {
     if (!open) return null;
 
     const fixes = await this.repo.readPoints(open.id);
-    const acc = createAccumulator();
-    for (const fix of fixes) addFix(acc, fix);
 
     // The interruption time is unknown; the last recorded fix is the best
     // evidence of when recording actually stopped.
     const endedAt = fixes.length > 0 ? fixes[fixes.length - 1]!.t : open.startedAt;
 
-    const stats = finalise(acc, {
+    const stats = await this.finishStats(open.id, {
       startedAt: open.startedAt,
       endedAt,
       pauses: open.pauses,
+      activity: await this.activityFor(open),
     });
 
     return this.repo.finaliseLog(open.id, { endedAt, status: 'unfinished', stats });
+  }
+
+  // --- Statistics (§12) -----------------------------------------------------
+
+  /** The route activity for a log: its vehicle if performance, else Settings. */
+  private async activityFor(log: LogMeta): Promise<RouteActivity> {
+    return activityForLog(log, await this.loadRouteActivity());
+  }
+
+  /**
+   * Clean a log's stored fixes, write the flags back, and return its
+   * statistics from the accepted fixes only (REQ-STAT-20).
+   */
+  private async finishStats(
+    logId: string,
+    opts: { startedAt: number; endedAt: number; pauses: readonly PauseInterval[]; activity: RouteActivity },
+  ): Promise<TrackStats> {
+    const fixes = await this.repo.readPoints(logId);
+    const motion = await this.repo.readMotion(logId);
+    const { stats, flags } = computeTrackStats(fixes, { ...opts, motion });
+    await this.repo.setFlags(logId, fixes, flags);
+    return stats;
   }
 
   // --- Internals ------------------------------------------------------------
@@ -460,9 +497,16 @@ export class Recorder {
       acc: fix.acc,
       spd: fix.spd,
       hdg: fix.hdg,
+      satellites: fix.satellites ?? null,
+      provider: asFixProvider(fix.provider),
+      // Raw when recorded. Cleaning adds flags later, on Stop or on open (§12).
+      flags: [],
     }));
 
-    for (const fix of toStore) addFix(this.acc, fix);
+    // The live panel shows what the causal rules accept so far (provisional).
+    for (const fix of toStore) {
+      if (this.liveGate.accept(fix)) addFix(this.acc, fix);
+    }
 
     for (const listener of this.fixListeners) listener(toStore);
 
