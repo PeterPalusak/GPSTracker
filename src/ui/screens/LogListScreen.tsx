@@ -6,6 +6,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'preact/hooks';
+import { useCsvExport } from '../../app/useCsvExport';
 import { useLogPoints } from '../../app/useLogPoints';
 import { useLogs } from '../../app/useLogs';
 import { exportLog } from '../../core/export';
@@ -13,6 +14,7 @@ import type { ExportFormat, LogMeta, Units } from '../../core/types';
 import type { LogRepository } from '../../data/logRepository';
 import type { Sharer, ShareOutcome } from '../../platform/Sharer';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { CsvExportButton } from '../components/CsvExportButton';
 import { LogList } from '../components/LogList';
 import { LogTabs } from '../components/LogTabs';
 import { PerformanceLogView } from '../components/PerformanceLogView';
@@ -48,6 +50,7 @@ export function LogListScreen({
 
   const selected = logs.find((log) => log.id === selectedId) ?? null;
   const { fixes, loading: loadingPoints } = useLogPoints(repository, selected);
+  const csv = useCsvExport(repository, selected);
 
   const confirmDelete = useCallback(async () => {
     const log = pendingDelete;
@@ -73,6 +76,12 @@ export function LogListScreen({
     void sharer.share(file).then(setExportResult);
   }, [selected, fixes, exportFormat, sharer]);
 
+  /** The CSV was prepared on selection, so this shares it within the tap (REQ-EXP-11). */
+  const handleCsvShare = useCallback(() => {
+    if (!csv.file) return;
+    void sharer.share(csv.file).then(setExportResult);
+  }, [csv.file, sharer]);
+
   return (
     <div class="screen">
       <div class="log-list-wrap">
@@ -92,18 +101,21 @@ export function LogListScreen({
         )}
       </div>
 
-      {selected && selected.type !== 'performance' && (
+      {selected && (
         <div class="export-bar">
-          <button
-            type="button"
-            class="btn btn-export"
-            disabled={loadingPoints || fixes.length === 0}
-            onClick={handleExport}
-          >
-            {loadingPoints
-              ? 'Preparing…'
-              : `Share as ${exportFormat.toUpperCase()}`}
-          </button>
+          {selected.type !== 'performance' && (
+            <button
+              type="button"
+              class="btn btn-export"
+              disabled={loadingPoints || fixes.length === 0}
+              onClick={handleExport}
+            >
+              {loadingPoints
+                ? 'Preparing…'
+                : `Share as ${exportFormat.toUpperCase()}`}
+            </button>
+          )}
+          <CsvExportButton status={csv.status} onShare={handleCsvShare} />
           {exportResult && (
             <span class="export-note muted">
               {exportResult === 'shared' && 'Handed to the share sheet.'}

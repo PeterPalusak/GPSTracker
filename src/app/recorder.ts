@@ -19,6 +19,7 @@ import type {
   Fix,
   LogMeta,
   LogType,
+  MotionSample,
   PauseInterval,
   RecordingState,
   SignalState,
@@ -31,9 +32,17 @@ import type {
   LocationSource,
   RawFix,
 } from '../platform/LocationSource';
+import type { MotionSource, RawMotionSample } from '../platform/MotionSource';
 
 /** No fix for this long means the signal is considered lost again. */
 const SIGNAL_STALE_MS = 6_000;
+
+/**
+ * Accelerometer readings are written with each GPS batch, and also once this
+ * many have queued. The cap bounds memory while no fix arrives (a tunnel, or
+ * a long wait to acquire), when no GPS batch would trigger a write.
+ */
+const MOTION_FLUSH_SIZE = 500;
 
 export interface RecorderSnapshot {
   recording: RecordingState;
@@ -49,6 +58,11 @@ export interface RecorderSnapshot {
 export interface RecorderOptions {
   repository: LogRepository;
   source: LocationSource;
+  /**
+   * Accelerometer, logged alongside the GPS fixes (REQ-MOT-1). Optional: a
+   * recorder without one behaves exactly as a GPS-only logger.
+   */
+  motion?: MotionSource;
   /** Injectable clock, so tests do not depend on wall time. */
   now?: () => number;
 }
@@ -64,6 +78,7 @@ export interface StartOptions {
 export class Recorder {
   private readonly repo: LogRepository;
   private readonly source: LocationSource;
+  private readonly motion: MotionSource | null;
   private readonly now: () => number;
 
   private recording: RecordingState = 'idle';
@@ -71,6 +86,9 @@ export class Recorder {
   private pauses: PauseInterval[] = [];
   private acc: StatsAccumulator = createAccumulator();
   private seq = 0;
+  /** Readings received but not yet written. Cleared at each start. */
+  private motionBuffer: MotionSample[] = [];
+  private motionSeq = 0;
   private readonly gate = new AcquisitionGate();
   private readonly meter = new FixRateMeter();
   private lastError: LocationErrorKind | null = null;
@@ -88,6 +106,7 @@ export class Recorder {
   constructor(options: RecorderOptions) {
     this.repo = options.repository;
     this.source = options.source;
+    this.motion = options.motion ?? null;
     this.now = options.now ?? (() => Date.now());
   }
 
@@ -171,6 +190,8 @@ export class Recorder {
     this.pauses = [];
     this.acc = createAccumulator();
     this.seq = 0;
+    this.motionBuffer = [];
+    this.motionSeq = 0;
     this.gate.reset();
     this.lastError = null;
     this.meter.reset();
@@ -180,6 +201,7 @@ export class Recorder {
       onFixes: (fixes) => this.handleFixes(fixes),
       onError: (error) => this.handleError(error),
     });
+    await this.startMotion();
 
     this.emit();
     return this.log;
@@ -192,6 +214,7 @@ export class Recorder {
     if (!log) return null;
 
     await this.source.stop();
+    await this.stopMotion();
     await this.settled();
 
     const endedAt = this.now();
@@ -236,6 +259,7 @@ export class Recorder {
     if (!log) return;
 
     await this.source.stop();
+    await this.stopMotion();
     await this.settled();
 
     this.pauses = [...this.pauses, { from: this.now(), to: null }];
@@ -269,6 +293,7 @@ export class Recorder {
       onFixes: (fixes) => this.handleFixes(fixes),
       onError: (error) => this.handleError(error),
     });
+    await this.startMotion();
 
     this.emit();
   }
@@ -284,6 +309,7 @@ export class Recorder {
     const log = this.log;
 
     await this.source.stop();
+    await this.stopMotion();
     await this.settled();
 
     if (log) await this.repo.deleteLog(log.id);
@@ -293,6 +319,7 @@ export class Recorder {
     this.pauses = [];
     this.acc = createAccumulator();
     this.seq = 0;
+    this.motionBuffer = [];
     this.gate.reset();
     this.meter.reset();
     this.emit();
@@ -340,6 +367,54 @@ export class Recorder {
     this.pauses = this.pauses.map((p) => (p.to === null ? { ...p, to: at } : p));
   }
 
+  private async startMotion(): Promise<void> {
+    if (!this.motion) return;
+    await this.motion.start({
+      onSamples: (samples) => this.handleMotion(samples),
+    });
+  }
+
+  /**
+   * Stop the accelerometer and write what it has buffered (REQ-MOT-7). Called before
+   * the log is closed, so no reading can land after the log is finalised.
+   */
+  private async stopMotion(): Promise<void> {
+    if (!this.motion) return;
+    await this.motion.stop();
+    this.flushMotion();
+  }
+
+  private handleMotion(raw: readonly RawMotionSample[]): void {
+    if (this.recording !== 'recording' || !this.log) return;
+
+    const logId = this.log.id;
+    for (const sample of raw) {
+      this.motionBuffer.push({
+        logId,
+        seq: this.motionSeq++,
+        t: sample.t,
+        x: sample.x,
+        y: sample.y,
+        z: sample.z,
+      });
+    }
+
+    if (this.motionBuffer.length >= MOTION_FLUSH_SIZE) this.flushMotion();
+  }
+
+  /** Queue the buffered readings for writing, behind any pending GPS writes. */
+  private flushMotion(): void {
+    if (this.motionBuffer.length === 0) return;
+    const batch = this.motionBuffer;
+    this.motionBuffer = [];
+
+    this.writes = this.writes
+      .then(() => this.repo.appendMotion(batch))
+      .catch(() => {
+        /* As with fixes: a failed write must not break the chain. */
+      });
+  }
+
   private handleError(error: LocationErrorKind): void {
     this.lastError = error;
     this.emit();
@@ -349,6 +424,10 @@ export class Recorder {
     // A batch can arrive just after Pause stopped the source; discard it
     // rather than writing positions into a paused log.
     if (this.recording !== 'recording' || !this.log) return;
+
+    // Each GPS batch is a natural point to write the accelerometer readings (REQ-MOT-5)
+    // gathered since the last one, so the two streams land together.
+    this.flushMotion();
 
     const now = this.now();
     const accepted: RawFix[] = [];

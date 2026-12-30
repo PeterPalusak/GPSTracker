@@ -61,6 +61,28 @@ export interface Fix {
   hdg: number | null;
 }
 
+/**
+ * One accelerometer reading, logged alongside the GPS fixes of the same log (REQ-MOT-1).
+ *
+ * Stored in the `motion` object store, keyed by [logId, seq]. Its own
+ * timestamp lets it be matched to a fix by time (REQ-MOT-3): the sensor runs many times
+ * faster than GPS, so readings are not attached to fixes.
+ */
+export interface MotionSample {
+  logId: string;
+  /** Monotonic within a log, starting at 0. Part of the compound key. */
+  seq: number;
+  /** Epoch milliseconds, UTC. */
+  t: number;
+  /**
+   * Metres per second squared, including gravity, in the device's own axes
+   * (not the vehicle's). Null where the device does not report that axis.
+   */
+  x: number | null;
+  y: number | null;
+  z: number | null;
+}
+
 /** A pause interval. `to` is null while the log is still paused. */
 export interface PauseInterval {
   from: number;

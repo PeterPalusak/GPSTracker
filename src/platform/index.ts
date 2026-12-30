@@ -8,6 +8,7 @@
  */
 
 import type { LocationSource } from './LocationSource';
+import type { MotionSource } from './MotionSource';
 import type { SettingsStore } from './SettingsStore';
 import type { Sharer } from './Sharer';
 
@@ -36,6 +37,15 @@ export async function createLocationSource(): Promise<LocationSource> {
   }
   const { WebLocationSource } = await import('./WebLocationSource');
   return new WebLocationSource();
+}
+
+/**
+ * The accelerometer. One implementation serves both builds: the
+ * Android WebView exposes the same `devicemotion` events as the browser.
+ */
+export async function createMotionSource(): Promise<MotionSource> {
+  const { WebMotionSource } = await import('./WebMotionSource');
+  return new WebMotionSource();
 }
 
 export async function createSettingsStore(): Promise<SettingsStore> {

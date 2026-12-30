@@ -212,7 +212,7 @@ Each braking event (REQ-ACC-58) is reported with its time and distance.
 
 | ID | Requirement |
 |---|---|
-| REQ-ACC-160 | Performance logs shall be exportable only in the form that suits their measurements, described below. Route logs keep the GPX and KML export of REQ-EXP-1 to REQ-EXP-10. |
+| REQ-ACC-160 | Performance logs shall be exportable in the form that suits their measurements, described below, and as CSV (REQ-EXP-11), which carries the raw data. Route logs keep the GPX and KML export of REQ-EXP-1 to REQ-EXP-10. |
 | REQ-ACC-161 | An acceleration export shall contain, for each event of the Acceleration tab, its chart (positive G) and these figures: time, distance, average acceleration and maximum acceleration over the measured span. Average acceleration is the change in speed divided by the time over the measured span. |
 | REQ-ACC-162 | A deceleration export shall contain, for each event of the Deceleration tab, its chart (negative G) and these figures: time, distance, maximum deceleration and average deceleration. |
 | REQ-ACC-163 | The selected event shall be exported as one PNG image showing its chart and figures, shared through the share sheet (REQ-EXP-3), with the plain download fallback (REQ-EXP-6). One image is shared at a time. The image is prepared when the event is selected, so that the share sheet opens within the tap. |
@@ -308,6 +308,7 @@ Each event carries a validity state: **Valid**, or **Flagged** with one or more 
 | REQ-ACC-118 | Whether the main-screen statistics panel shows performance logs is open (D10). |
 | REQ-ACC-119 | On opening, the Performance screen shall show the most recent performance log's results, with a selector to choose any other performance log. Both tabs use the same selector. |
 | REQ-ACC-120 | The new screen shall use the navigation pattern of `App.tsx`. The top bar keeps Logs and Settings, and adds the **Performance** button (label: D13). |
+| REQ-ACC-121 | Performance logs shall also record accelerometer readings, under the same rules as route logs (main requirements, §11, REQ-MOT-1 to REQ-MOT-14). The analysis in this document does not use them: every result is calculated from GPS speed. |
 
 ---
 
@@ -370,6 +371,7 @@ Proposed values, held in one module (REQ-ACC-110). All are to be tuned against r
 - Wheel-slip, traction and ABS detection. A wheel spin appears as acceleration in the data and is not separated out.
 - Targets beyond those listed in §6. New targets can be added later with a definition in this document.
 - Wanted-speed alerts on the Acceleration tab, such as a shift-point alert. Only deceleration has an alert in version 1.
+- Using the logged accelerometer readings (main requirements, §11) in any result, chart or alert. Version 1 logs them, but results come from GPS speed only.
 
 ---
 

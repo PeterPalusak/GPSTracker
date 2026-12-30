@@ -9,7 +9,12 @@
 import { render } from 'preact';
 import { Recorder } from './app/recorder';
 import { LogRepository } from './data/logRepository';
-import { createLocationSource, createSettingsStore, createSharer } from './platform';
+import {
+  createLocationSource,
+  createMotionSource,
+  createSettingsStore,
+  createSharer,
+} from './platform';
 import { App } from './ui/App';
 import './ui/styles.css';
 
@@ -17,14 +22,15 @@ async function main(): Promise<void> {
   const root = document.getElementById('app');
   if (!root) throw new Error('Missing #app element');
 
-  const [repository, source, sharer, settingsStore] = await Promise.all([
+  const [repository, source, motion, sharer, settingsStore] = await Promise.all([
     LogRepository.open(),
     createLocationSource(),
+    createMotionSource(),
     createSharer(),
     createSettingsStore(),
   ]);
 
-  const recorder = new Recorder({ repository, source });
+  const recorder = new Recorder({ repository, source, motion });
 
   render(
     <App
