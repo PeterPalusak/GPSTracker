@@ -1,12 +1,16 @@
 # GPS Logger — Requirements
 
-**Status:** draft 2
-**Date:** 2026-11-19
+**Status:** draft 4
+**Date:** 2026-12-30
 **Related:** [AppType_Analysis.md](AppType_Analysis.md), [Requirements_Analysis.md](Requirements_Analysis.md)
 
 > Draft 2 incorporates the decisions taken on blockers B1–B3, traps T1–T4,
 > ambiguities A1–A8 and gaps G1–G9. See
 > [Requirements_Analysis.md](Requirements_Analysis.md) §8 for the decision log.
+>
+> Draft 3 adds accelerometer logging. Every log, route and performance, records the device's accelerometer alongside its GPS fixes (§11).
+>
+> Draft 4 adds a CSV export of both streams (§4.3, REQ-EXP-11 to REQ-EXP-23). GPX and KML are unchanged.
 
 ---
 
@@ -19,6 +23,7 @@
 | REQ-PLAT-3 | Both builds shall share one codebase. |
 | REQ-PLAT-5 | The recorder shall obtain positions through a single location-source interface, with one implementation per build (browser geolocation for the PWA, background plugin for the APK). The rest of the app shall not depend on which is in use. |
 | REQ-PLAT-6 | The location-source interface shall deliver positions as **batches** (an array of fixes per callback), since native background providers may deliver several fixes at once. The browser implementation shall deliver single-element batches. |
+| REQ-PLAT-7 | The accelerometer shall be obtained through a motion-source interface, parallel to REQ-PLAT-5. Both builds read the same browser motion events, so one implementation serves both, and the rest of the app shall not depend on the source. |
 | REQ-PLAT-4 | Recording with the screen off and the app in the background is required for real use. This is provided by the APK build (REQ-PLAT-2) only; the PWA build is a development and testing stage and is not expected to record with the screen off. Behaviour for each build is specified in §10. |
 
 ## 2. Purpose
@@ -57,7 +62,7 @@ A single button serves both functions. Its label and appearance indicate whether
 
 | ID | Requirement |
 |---|---|
-| REQ-REC-7 | **Pause** shall pause GPS logging and switch off the GPS receiver, so that no power is consumed while paused. |
+| REQ-REC-7 | **Pause** shall pause GPS logging and accelerometer logging, and switch off the GPS receiver, so that no power is consumed while paused. |
 | REQ-REC-8 | While paused, the button label shall change to **Re-Start**. |
 | REQ-REC-9 | Pressing **Re-Start** shall resume logging into the same log, and the button label shall change back to **Pause**. |
 | REQ-REC-9a | Because the receiver was switched off (REQ-REC-7), resuming requires the satellite fix to be reacquired. REQ-GPS-1 and REQ-GPS-2 apply again on resume: no positions are recorded until a fix is available, and the "acquiring signal" indication is shown. |
@@ -72,7 +77,7 @@ A single button serves both functions. Its label and appearance indicate whether
 |---|---|
 | REQ-REC-12 | **Cancel** shall stop GPS logging and discard the log. |
 | REQ-REC-12a | **Cancel** shall require explicit confirmation before the log is discarded. The action is destructive and cannot be undone. |
-| REQ-REC-13 | The log's stored record and all its recorded positions shall be deleted. Any file previously produced by Export and handed to another app is outside the app's control and is not affected. |
+| REQ-REC-13 | The log's stored record, all its recorded positions and all its accelerometer readings shall be deleted. Any file previously produced by Export and handed to another app is outside the app's control and is not affected. |
 | REQ-REC-14 | After **Cancel** is pressed, the combined button shall revert to **Start** and lose its highlight, and the Pause and Cancel buttons shall be disabled. |
 
 ### 3.5 Interrupted recordings
@@ -103,9 +108,9 @@ The highlight on the combined button means *a log is open*. Whether that log is 
 | REQ-NAV-2 | The screen shall list all recorded logs and allow the user to scroll through them. |
 | REQ-NAV-3 | The user shall be able to select a log to view. |
 | REQ-NAV-4 | The selected log shall be displayed in the dedicated area at the bottom of the screen, using the tabbed view defined in §4.4. |
-| REQ-NAV-5 | The screen shall provide an **Export** button. |
+| REQ-NAV-5 | The screen shall provide an **Export** button and an **Export CSV** button. |
 | REQ-NAV-6 | **Export** shall export the selected log in the format configured in Settings (KML or GPX). |
-| REQ-NAV-8 | Each log in the list shall have a **Delete** button that deletes that log and all its recorded positions. |
+| REQ-NAV-8 | Each log in the list shall have a **Delete** button that deletes that log, all its recorded positions and all its accelerometer readings. |
 | REQ-NAV-8a | **Delete** shall require explicit confirmation before the log is removed. The action is destructive and cannot be undone. |
 | REQ-NAV-9 | Logs closed by the recovery process (REQ-REC-16) shall be visibly marked **"unfinished"** in the list. |
 
@@ -129,6 +134,19 @@ The highlight on the combined button means *a log is open*. Whether that log is 
 | REQ-EXP-8 | GPX export shall write one `<trkpt>` per recorded position, each carrying `<ele>` and `<time>`. |
 | REQ-EXP-9 | KML export is a route export only. It is not required to carry timestamps or per-point data, and a plain `<LineString>` is acceptable. GPX (REQ-EXP-8) is the format that preserves the full log. |
 | REQ-EXP-10 | Exported files shall always use the units defined by their file formats — decimal degrees for coordinates and **metres** for altitude — irrespective of the display units chosen in Settings. The unit setting (REQ-SET-1) affects the user interface only and shall not reach the export serialisers. |
+| REQ-EXP-11 | Export shall offer a **CSV** export of the selected log, as a separate action from the format configured in Settings. GPX and KML are unchanged (REQ-EXP-8, REQ-EXP-9). Performance logs may also be exported as CSV (REQ-ACC-160). |
+| REQ-EXP-12 | The CSV file shall contain one row for each stored position fix and one row for each stored accelerometer reading. |
+| REQ-EXP-13 | Rows shall be in ascending time order, by each row's own time. Where a fix and a reading have the same time, the fix shall come first. The two streams need not be synchronised. |
+| REQ-EXP-14 | The first row shall be a header naming the columns, in this order: `type`, `t_ms`, `time_utc`, `lat`, `lon`, `alt_m`, `acc_m`, `spd_mps`, `hdg_deg`, `x_mps2`, `y_mps2`, `z_mps2`. |
+| REQ-EXP-15 | Each row shall state its `type` (`fix` or `motion`) and its time as epoch milliseconds (`t_ms`) and as ISO 8601 UTC (`time_utc`). Cells that do not apply to the row's type shall be empty. Times are UTC only; the device's time zone shall not appear in the file. |
+| REQ-EXP-16 | Numbers shall use a decimal point and the SI units of REQ-EXP-10, to fixed precision: coordinates to 7 decimal places; `alt_m`, `acc_m` and `hdg_deg` to 1; `spd_mps` to 2; accelerometer values to 3. A missing value shall be an empty cell, never zero. |
+| REQ-EXP-17 | The file shall be named after the log with the extension `.csv` (REQ-EXP-2), shared with MIME type `text/csv`. Lines shall end with CRLF. No value shall be quoted, because none contains free text. |
+| REQ-EXP-18 | Exporting CSV shall not alter or delete the stored log (REQ-EXP-7), and shall not require a network connection (REQ-STO-6). |
+| REQ-EXP-19 | A log with no accelerometer readings shall export fix rows only, under the same header. |
+| REQ-EXP-20 | The CSV shall be prepared when the log is selected, and the share button shall be enabled only once it is ready, so that the share sheet opens within the tap (REQ-EXP-3). |
+| REQ-EXP-21 | The CSV file is intended for analysis by programs, including scripts and AI-generated tools, rather than for spreadsheet applications. No row limit applies to it: it holds every fix and reading of the log, however many there are. |
+| REQ-EXP-22 | The column names, their order, their units, the time formats and the precision in REQ-EXP-14 to REQ-EXP-16 make up the file format. A change to any of them shall be recorded in these requirements as a new format version, and shall not be made silently. |
+| REQ-EXP-23 | The file has no fixed rate. Fixes and readings each arrive at the rate the device delivers, which varies, and the two streams are independent. Timing shall be read from `t_ms`, not from row position or an assumed interval. |
 
 ### 4.4 Log view tabs
 
@@ -220,11 +238,12 @@ The panel shall display:
 | ID | Requirement |
 |---|---|
 | REQ-STO-1 | Logs shall be stored locally on the device in IndexedDB. |
-| REQ-STO-2 | Each position fix shall be committed to storage as it is received, not buffered until the log is stopped. |
-| REQ-STO-3 | Log metadata and position fixes shall be held in separate object stores, so that appending a fix does not require rewriting the whole log. |
+| REQ-STO-2 | Each position fix shall be committed to storage as it is received, not buffered until the log is stopped. Accelerometer readings are committed in batches, as §11 describes (REQ-MOT-5). |
+| REQ-STO-3 | Log metadata, position fixes and accelerometer readings shall be held in separate object stores, so that appending a fix or a reading does not require rewriting the whole log. |
 | REQ-STO-4 | The app shall request persistent storage (`navigator.storage.persist()`) so stored logs are not evicted by the browser. |
 | REQ-STO-5 | The Settings screen shall display current storage usage. |
 | REQ-STO-6 | The app shall function fully offline. No network connection shall be required to record, view, or export a log. The Map tab (REQ-NAV-12) is the sole exception. |
+| REQ-STO-7 | Upgrading the app shall keep every stored log, including its positions, and shall not require the user to export or re-record anything. |
 
 ## 8. GPS signal handling
 
@@ -273,6 +292,27 @@ The two builds achieve uninterrupted recording by different mechanisms. The reco
 | REQ-BG-12 | When the app is reopened during an active recording, it shall restore the Recording state and bring the statistics panel up to date with all positions recorded while it was closed. This supersedes REQ-REC-0 for that case. |
 | REQ-BG-13 | The app shall request the location permission required for background operation, and shall guide the user to grant "Allow all the time" where the system requires this to be set manually. |
 | REQ-BG-14 | The app shall offer to request exemption from battery optimisation, and shall provide guidance for vendor-specific power management where recording is being terminated by the system. |
+
+## 11. Accelerometer logging
+
+Every log records the device's accelerometer alongside its GPS fixes: route logs from the main recorder, and performance logs from the Performance screen (REQ-ACC-116). The readings are a separate, time-stamped stream, so a reader can match each reading to a fix by time.
+
+| ID | Requirement |
+|---|---|
+| REQ-MOT-1 | While a log is recording, the app shall record the device's accelerometer readings alongside the GPS fixes, for every log type. |
+| REQ-MOT-2 | Each reading shall carry the time it was received, in epoch milliseconds UTC, and three values, x, y and z, in metres per second squared. The values include gravity and are in the device's own axes, not the vehicle's. A reading shall store null for any axis the device does not report. |
+| REQ-MOT-3 | Readings are a stream of their own. They are not attached to fixes, because the accelerometer delivers readings many times more often than GPS delivers fixes. |
+| REQ-MOT-4 | The accelerometer shall run at the rate the device delivers readings. No sampling-rate setting is offered, as for GPS (REQ-SET-3). |
+| REQ-MOT-5 | Readings shall be committed to storage with each batch of GPS fixes, and also whenever 500 readings are waiting, so that they are never held in memory for the length of a log. |
+| REQ-MOT-6 | Readings are recorded from **Start**, including while the app waits for a satellite fix. REQ-GPS-1 and REQ-GPS-3 apply to positions only. |
+| REQ-MOT-7 | **Pause** shall switch the accelerometer off, and **Re-Start** shall switch it on again within the same log (REQ-REC-7, REQ-REC-9). Readings delivered while paused shall be discarded. |
+| REQ-MOT-8 | Cancel shall discard the log's accelerometer readings with the log (REQ-REC-12, REQ-REC-13). |
+| REQ-MOT-9 | Version 1 stores accelerometer readings and exports them in CSV (REQ-EXP-11 to REQ-EXP-20). It neither displays them nor includes them in GPX or KML (REQ-EXP-8, REQ-EXP-9). Their use in analysis is a later decision. |
+| REQ-MOT-10 | Where the device reports no accelerometer values, the log shall be recorded from GPS alone, and the absence of readings shall not stop or fail the recording. |
+| REQ-MOT-11 | A reading shall be timestamped when the app receives it, not by the sensor's own clock. The two differ by a few milliseconds, which is small against the one-second GPS interval. |
+| REQ-MOT-12 | Recovery (REQ-REC-15, REQ-REC-16) shall keep the readings that were committed before the interruption. Readings still waiting in memory are lost, which is at most the readings since the last batch of fixes, or 500 readings. |
+| REQ-MOT-13 | **Not met on the APK yet:** browsers stop delivering motion events while the page is hidden. Readings are therefore lost while the screen is off, even though GPS continues (REQ-BG-7). Logging readings with the screen off needs a native sensor, which is not part of this version. |
+| REQ-MOT-14 | **Not met on iOS yet:** Safari requires a motion permission request, which the app does not make. No readings are recorded there. iOS is not a target of this version (REQ-PLAT-1, REQ-PLAT-2). |
 
 ---
 

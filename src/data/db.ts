@@ -8,10 +8,11 @@
  */
 
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { Fix, LogMeta, LogStatus } from '../core/types';
+import type { Fix, LogMeta, LogStatus, MotionSample } from '../core/types';
 
 export const DB_NAME = 'gps-logger';
-export const DB_VERSION = 1;
+/** 1: logs and points. 2: motion (accelerometer) samples. */
+export const DB_VERSION = 2;
 
 export interface GpsLoggerDB extends DBSchema {
   logs: {
@@ -29,21 +30,34 @@ export interface GpsLoggerDB extends DBSchema {
       'by-log': string;
     };
   };
+  motion: {
+    key: [string, number];
+    value: MotionSample;
+  };
 }
 
 export type Database = IDBPDatabase<GpsLoggerDB>;
 
 export function openDatabase(name: string = DB_NAME): Promise<Database> {
   return openDB<GpsLoggerDB>(name, DB_VERSION, {
-    upgrade(db) {
-      const logs = db.createObjectStore('logs', { keyPath: 'id' });
-      // Finding the log left open by a kill (REQ-REC-15) must not scan.
-      logs.createIndex('by-status', 'status');
-      // Newest-first listing (REQ-NAV-2).
-      logs.createIndex('by-startedAt', 'startedAt');
+    upgrade(db, oldVersion) {
+      // Each step runs only for databases older than it, so an existing
+      // install upgrades in place and keeps every stored log (REQ-STO-7).
+      if (oldVersion < 1) {
+        const logs = db.createObjectStore('logs', { keyPath: 'id' });
+        // Finding the log left open by a kill (REQ-REC-15) must not scan.
+        logs.createIndex('by-status', 'status');
+        // Newest-first listing (REQ-NAV-2).
+        logs.createIndex('by-startedAt', 'startedAt');
 
-      const points = db.createObjectStore('points', { keyPath: ['logId', 'seq'] });
-      points.createIndex('by-log', 'logId');
+        const points = db.createObjectStore('points', { keyPath: ['logId', 'seq'] });
+        points.createIndex('by-log', 'logId');
+      }
+
+      if (oldVersion < 2) {
+        // Same key shape as points, so pointRange() bounds one log here too.
+        db.createObjectStore('motion', { keyPath: ['logId', 'seq'] });
+      }
     },
   });
 }
@@ -56,5 +70,10 @@ export function openDatabase(name: string = DB_NAME): Promise<Database> {
  * ~285 million years to reach it.
  */
 export function pointRange(logId: string): IDBKeyRange {
-  return IDBKeyRange.bound([logId, 0], [logId, Number.MAX_SAFE_INTEGER]);
+  return pointRangeFrom(logId, 0);
+}
+
+/** Key range for one log's records from `fromSeq` onwards, in `seq` order. */
+export function pointRangeFrom(logId: string, fromSeq: number): IDBKeyRange {
+  return IDBKeyRange.bound([logId, fromSeq], [logId, Number.MAX_SAFE_INTEGER]);
 }

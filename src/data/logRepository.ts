@@ -6,10 +6,28 @@
  */
 
 import { createLogId, formatLogName } from '../core/naming';
-import type { Fix, LogMeta, LogType, PauseInterval, Stats, VehicleType } from '../core/types';
+import type {
+  Fix,
+  LogMeta,
+  LogType,
+  MotionSample,
+  PauseInterval,
+  Stats,
+  VehicleType,
+} from '../core/types';
 import type { PerformanceResults } from '../core/performance/analysis';
 import { DEFAULT_VEHICLE } from '../core/performance/constants';
-import { openDatabase, pointRange, type Database } from './db';
+import { openDatabase, pointRange, pointRangeFrom, type Database } from './db';
+
+/**
+ * Records per page when streaming a log. Each page is its own transaction.
+ *
+ * A cursor cannot be held open across other work: IndexedDB closes a
+ * transaction once no request is pending, so a consumer that reads two logs
+ * or streams in turn (the CSV merge does) would find its cursor dead. Paging
+ * by key keeps every read in a short transaction of its own.
+ */
+const STREAM_PAGE = 1_000;
 
 export interface NewLogOptions {
   startedAt?: number;
@@ -94,6 +112,22 @@ export class LogRepository {
     await tx.done;
   }
 
+  /**
+   * Append accelerometer readings in one transaction (REQ-MOT-5).
+   *
+   * Each sample carries its own logId, so a batch may in principle span logs;
+   * the recorder never sends one that does.
+   */
+  async appendMotion(samples: readonly MotionSample[]): Promise<void> {
+    if (samples.length === 0) return;
+
+    const tx = this.db.transaction('motion', 'readwrite');
+    for (const sample of samples) {
+      await tx.store.put(sample);
+    }
+    await tx.done;
+  }
+
   /** Next sequence number for a log, so appends resume correctly after a restart. */
   async nextSeq(logId: string): Promise<number> {
     const cursor = await this.db
@@ -163,8 +197,9 @@ export class LogRepository {
    * (REQ-REC-13 via Cancel, REQ-NAV-8 via the log list).
    */
   async deleteLog(logId: string): Promise<void> {
-    const tx = this.db.transaction(['logs', 'points'], 'readwrite');
+    const tx = this.db.transaction(['logs', 'points', 'motion'], 'readwrite');
     await tx.objectStore('points').delete(pointRange(logId));
+    await tx.objectStore('motion').delete(pointRange(logId));
     await tx.objectStore('logs').delete(logId);
     await tx.done;
   }
@@ -213,14 +248,36 @@ export class LogRepository {
    * over the points one at a time and never need the whole array resident.
    */
   async *streamPoints(logId: string): AsyncGenerator<Fix> {
-    let cursor = await this.db.transaction('points').store.openCursor(pointRange(logId));
-    while (cursor) {
-      yield cursor.value;
-      cursor = await cursor.continue();
+    let from = 0;
+    for (;;) {
+      const page = await this.db.getAll('points', pointRangeFrom(logId, from), STREAM_PAGE);
+      for (const fix of page) yield fix;
+      if (page.length < STREAM_PAGE) return;
+      from = page[page.length - 1]!.seq + 1;
+    }
+  }
+
+  /** A log's accelerometer readings, streamed in `seq` order (REQ-EXP-11). */
+  async *streamMotion(logId: string): AsyncGenerator<MotionSample> {
+    let from = 0;
+    for (;;) {
+      const page = await this.db.getAll('motion', pointRangeFrom(logId, from), STREAM_PAGE);
+      for (const sample of page) yield sample;
+      if (page.length < STREAM_PAGE) return;
+      from = page[page.length - 1]!.seq + 1;
     }
   }
 
   async countPoints(logId: string): Promise<number> {
     return this.db.count('points', pointRange(logId));
+  }
+
+  /** A log's accelerometer readings in `seq` order (REQ-MOT-2). */
+  async readMotion(logId: string): Promise<MotionSample[]> {
+    return this.db.getAll('motion', pointRange(logId));
+  }
+
+  async countMotion(logId: string): Promise<number> {
+    return this.db.count('motion', pointRange(logId));
   }
 }
