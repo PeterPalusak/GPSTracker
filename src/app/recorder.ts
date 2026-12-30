@@ -120,6 +120,11 @@ export class Recorder {
     };
   }
 
+  /** Type of the log currently open, or null when none is open. */
+  get openLogType(): LogType | null {
+    return this.recording === 'idle' ? null : (this.log?.type ?? null);
+  }
+
   /** Resolves once every queued write has landed. For tests and for Stop. */
   async settled(): Promise<void> {
     await this.writes;

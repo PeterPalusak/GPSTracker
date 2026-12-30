@@ -27,6 +27,9 @@ export function useWantedSpeedAlert(recorder: Recorder, wantedSpeedKmh: number |
     let prev: Fix | null = null;
 
     const unsubscribeFixes = recorder.subscribeFixes((fixes) => {
+      // The alert belongs to performance logs only (§8). The wanted speed is
+      // a global setting, so it stays set while a route log is recorded.
+      if (recorder.openLogType !== 'performance') return;
       for (const fix of fixes) {
         // Device speed where reported, otherwise from the previous fix (REQ-ACC-78).
         const speed =
