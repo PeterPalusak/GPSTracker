@@ -231,6 +231,17 @@ Required mitigation: a stationary deadband — do not accumulate distance while 
 
 ## 8. Decision log (2026-11-19)
 
+### Reopened 2026-12-30 (track cleaning)
+
+The decisions below were taken for the Motorola logs and the stop rules in `GPS_statistics_improvement_plan.md`. They reopen the consequences recorded above. The decisions are provisional until the field test on a known route (REQ-CLN-15).
+
+| # | Earlier decision | New decision | Recorded as |
+|---|---|---|---|
+| T2 — maximum speed | **Accepted** no outlier rejection, with device Doppler speed as the mitigation. | **Reopened.** Device speed is no longer trusted alone. Three rules apply instead: an accuracy gate (30 m), a time-aware speed gate against a median reference, and a maximum speed from accepted fixes only. The device's speed is used only once a fix has passed the gates, because the Motorola logs suggest it can be missing. The 1-second smoothing is not adopted. | REQ-CLN-3, REQ-CLN-4, REQ-CLN-9, REQ-STAT-18 |
+| T3 — distance while stationary | **Accepted** no stationary deadband. | **Reopened.** A stop is a run of at least 60 s within 30 m. Inside a stop, distance adds nothing and speed is zero. Movement outside a stop is still counted. | REQ-CLN-6 to REQ-CLN-8, REQ-STAT-16 |
+| T1 — gained and dropped height | **Accepted** raw deltas summed, with no smoothing. | **Partly reopened.** Gained and dropped height are computed from accepted fixes only, so bad fixes no longer add phantom climb. Altitude smoothing is still not added. | REQ-STAT-19, REQ-GEN-3 |
+
+
 ### Traps
 
 | # | Decision | Consequence |

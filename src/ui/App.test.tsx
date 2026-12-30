@@ -10,7 +10,7 @@ import 'fake-indexeddb/auto';
 import render from 'preact-render-to-string';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Recorder } from '../app/recorder';
-import { T0 } from '../core/testFixtures';
+import { T0, asTrackStats } from '../core/testFixtures';
 import { LogRepository } from '../data/logRepository';
 import { FakeLocationSource } from '../platform/FakeLocationSource';
 import { FakeSharer } from '../platform/FakeSharer';
@@ -81,7 +81,7 @@ describe('MainScreen', () => {
       status: 'finished' as const,
       pauses: [],
       pointCount: 60,
-      stats: {
+      stats: asTrackStats({
         distance: 1234,
         overallTime: 60_000,
         movingTime: 55_000,
@@ -91,7 +91,7 @@ describe('MainScreen', () => {
         maxAlt: 150,
         gain: 60,
         drop: 10,
-      },
+      }),
     };
 
     const html = render(<MainScreen {...props} recorder={recorder} lastLog={lastLog} />);

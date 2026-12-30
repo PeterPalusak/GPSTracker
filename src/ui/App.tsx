@@ -28,6 +28,8 @@ import { requestPersistentStorage } from '../platform/storage';
 import { AlertOverlay } from './components/AlertOverlay';
 import { InstallHint } from './components/InstallHint';
 import { PerformanceScreen } from './screens/PerformanceScreen';
+import { refreshStaleStats, routeActivityFrom } from '../app/trackStatsCache';
+import type { RouteActivity } from '../core/cleaning/constants';
 import { LogListScreen } from './screens/LogListScreen';
 import { MainScreen } from './screens/MainScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
@@ -51,6 +53,16 @@ export function App({ recorder, repository, sharer, settingsStore }: AppProps) {
   const [revision, setRevision] = useState(0);
 
   const { settings, update } = useSettings(settingsStore);
+
+  // Changing the route activity recalculates the stored statistics at once (REQ-CLN-14).
+  const changeSetting: typeof update = (key, value) => {
+    update(key, value);
+    if (key === 'routeActivity') {
+      void refreshStaleStats(repository, async () => value as RouteActivity)
+        .then(() => refreshLogs())
+        .catch(() => undefined);
+    }
+  };
   const { units, exportFormat } = settings;
 
   // The alert runs in the shell, so it still fires on another screen (§8).
@@ -74,6 +86,14 @@ export function App({ recorder, repository, sharer, settingsStore }: AppProps) {
       // the user can start a new ride on top of it.
       const interrupted = await recorder.recoverInterrupted();
       if (interrupted) setRecovered(interrupted);
+
+      // REQ-CLN-14: statistics stamped with other rules or another activity
+      // are recalculated once, before the list is shown.
+      try {
+        await refreshStaleStats(repository, routeActivityFrom(settingsStore));
+      } catch {
+        // A failed refresh leaves the stored figures as they were; it must not stop the app.
+      }
 
       await requestPersistentStorage();
       setPermission(await queryLocationPermission());
@@ -205,7 +225,7 @@ export function App({ recorder, repository, sharer, settingsStore }: AppProps) {
       )}
 
       {screen === 'settings' && (
-        <SettingsScreen settings={settings} logCount={logCount} onChange={update} />
+        <SettingsScreen settings={settings} logCount={logCount} onChange={changeSetting} />
       )}
     </div>
   );

@@ -309,6 +309,7 @@ Each event carries a validity state: **Valid**, or **Flagged** with one or more 
 | REQ-ACC-119 | On opening, the Performance screen shall show the most recent performance log's results, with a selector to choose any other performance log. Both tabs use the same selector. |
 | REQ-ACC-120 | The new screen shall use the navigation pattern of `App.tsx`. The top bar keeps Logs and Settings, and adds the **Performance** button (label: D13). |
 | REQ-ACC-121 | Performance logs shall also record accelerometer readings, under the same rules as route logs (main requirements, §11, REQ-MOT-1 to REQ-MOT-14). The analysis in this document does not use them: every result is calculated from GPS speed. |
+| REQ-ACC-122 | The performance analysis shall use the accepted fixes of the track (main requirements, REQ-CLN-13), so that a single bad fix does not create a false speed or acceleration peak. The number of fixes excluded shall be shown with the results. The stored log is not changed (REQ-ACC-5). |
 
 ---
 

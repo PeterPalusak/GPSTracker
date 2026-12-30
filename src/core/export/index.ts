@@ -59,6 +59,6 @@ export async function exportCsv(
   return {
     name: `${log.name}.${CSV_EXTENSION}`,
     mimeType: CSV_MIME,
-    text: await renderCsv(fixes, readings),
+    text: await renderCsv(fixes, readings, log.pauses),
   };
 }

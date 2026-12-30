@@ -11,8 +11,8 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { Fix, LogMeta, LogStatus, MotionSample } from '../core/types';
 
 export const DB_NAME = 'gps-logger';
-/** 1: logs and points. 2: motion (accelerometer) samples. */
-export const DB_VERSION = 2;
+/** 1: logs and points. 2: motion (accelerometer) samples. 3: fix satellites, provider and flags. */
+export const DB_VERSION = 3;
 
 export interface GpsLoggerDB extends DBSchema {
   logs: {
@@ -58,6 +58,10 @@ export function openDatabase(name: string = DB_NAME): Promise<Database> {
         // Same key shape as points, so pointRange() bounds one log here too.
         db.createObjectStore('motion', { keyPath: ['logId', 'seq'] });
       }
+
+      // Version 3 needs no store change. The new fix fields are optional, and
+      // older records are given their defaults when they are read
+      // (withFixDefaults), so existing logs are kept as they are (REQ-STO-7).
     },
   });
 }

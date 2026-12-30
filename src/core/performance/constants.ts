@@ -54,7 +54,7 @@ export const ALERT_DURATION_MS = 3_000;
 export const ALERT_MAX_FLASH_HZ = 3;
 
 /** Bumped whenever the analysis changes, so cached results are recalculated (REQ-ACC-109). */
-export const ANALYSIS_VERSION = 1;
+export const ANALYSIS_VERSION = 2;
 
 /** Distance marks, in metres. 1/8 and 1/4 mile are exact by definition. */
 export const MARK_EIGHTH_MILE_M = 201.168;

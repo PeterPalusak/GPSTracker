@@ -468,3 +468,36 @@ describe('notifications', () => {
     expect(count).toBe(afterStart);
   });
 });
+
+describe('fields stored with each fix (REQ-EXP-24, §12)', () => {
+  it('stores the satellite count and a known provider, with no cleaning flags yet', async () => {
+    const log = await recorder.start();
+    source.emitOne(fix(0, { satellites: 7, provider: 'fused' }));
+    advance(1000);
+    source.emitOne(fix(10, { satellites: 7, provider: 'fused' }));
+    await recorder.settled();
+    const stored = await repo.readPoints(log.id);
+    expect(stored).toHaveLength(2);
+    expect(stored[0]).toMatchObject({ satellites: 7, provider: 'fused', flags: [] });
+  });
+
+  it('stores a provider the app does not know as null', async () => {
+    const log = await recorder.start();
+    source.emitOne(fix(0, { satellites: 9, provider: 'wifi' }));
+    advance(1000);
+    source.emitOne(fix(10, { satellites: 9, provider: 'wifi' }));
+    await recorder.settled();
+    const [first] = await repo.readPoints(log.id);
+    expect(first?.provider).toBeNull();
+  });
+
+  it('stores null satellites where the platform reports none, as on the web', async () => {
+    const log = await recorder.start();
+    source.emitOne(fix(0));
+    advance(1000);
+    source.emitOne(fix(10));
+    await recorder.settled();
+    const [first] = await repo.readPoints(log.id);
+    expect(first).toMatchObject({ satellites: null, provider: null, flags: [] });
+  });
+});

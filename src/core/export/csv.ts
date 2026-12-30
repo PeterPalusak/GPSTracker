@@ -1,5 +1,5 @@
 /**
- * CSV export of a log's GPS fixes and accelerometer readings (REQ-EXP-11…19).
+ * CSV export of a log's GPS fixes and accelerometer readings (REQ-EXP-11…24).
  *
  * One file holds both streams. Each row is one record, placed at its own
  * time: the streams are not synchronised, so the accelerometer can have
@@ -11,9 +11,14 @@
  *
  * Everything written is a number, an ISO time or a fixed token. No free
  * text is included, so no quoting or escaping is needed.
+ *
+ * Format version 2 (REQ-EXP-24) appends satellites, provider, flags and
+ * segment after the twelve columns of version 1. Segments are numbered as the
+ * rows are merged, using the same break rule as the map (segments.ts).
  */
 
-import type { Fix, MotionSample } from '../types';
+import { isBreak } from '../segments';
+import type { Fix, MotionSample, PauseInterval } from '../types';
 
 export const CSV_MIME = 'text/csv';
 export const CSV_EXTENSION = 'csv';
@@ -21,7 +26,10 @@ export const CSV_EXTENSION = 'csv';
 /** RFC 4180 line ending (D-4). */
 const EOL = '\r\n';
 
-/** Column order is part of the file format (REQ-EXP-14). */
+/**
+ * Column order is part of the file format (REQ-EXP-14, REQ-EXP-22). The first
+ * twelve columns are format version 1; the last four are version 2 (REQ-EXP-24).
+ */
 export const CSV_COLUMNS = [
   'type',
   't_ms',
@@ -35,6 +43,10 @@ export const CSV_COLUMNS = [
   'x_mps2',
   'y_mps2',
   'z_mps2',
+  'satellites',
+  'provider',
+  'flags',
+  'segment',
 ] as const;
 
 export const CSV_HEADER = CSV_COLUMNS.join(',');
@@ -50,13 +62,19 @@ export function formatNumber(value: number | null | undefined, digits: number): 
   return Number(text) === 0 ? (0).toFixed(digits) : text;
 }
 
+/** A whole number, or empty where the device did not report it (REQ-EXP-24a). */
+function formatInteger(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '';
+  return String(Math.round(value));
+}
+
 /** Time as epoch ms and as ISO 8601 UTC, from the same integer instant (REQ-EXP-15). */
 function timeColumns(t: number): [string, string] {
   const ms = Math.round(t);
   return [String(ms), new Date(ms).toISOString()];
 }
 
-export function fixRow(fix: Fix): string {
+export function fixRow(fix: Fix, segment: number): string {
   const [tMs, iso] = timeColumns(fix.t);
   return [
     'fix',
@@ -71,10 +89,14 @@ export function fixRow(fix: Fix): string {
     '',
     '',
     '',
+    formatInteger(fix.satellites),
+    fix.provider ?? '',
+    (fix.flags ?? []).join(';'),
+    String(segment),
   ].join(',');
 }
 
-export function motionRow(sample: MotionSample): string {
+export function motionRow(sample: MotionSample, segment: number): string {
   const [tMs, iso] = timeColumns(sample.t);
   return [
     'motion',
@@ -89,6 +111,10 @@ export function motionRow(sample: MotionSample): string {
     formatNumber(sample.x, 3),
     formatNumber(sample.y, 3),
     formatNumber(sample.z, 3),
+    '',
+    '',
+    '',
+    String(segment),
   ].join(',');
 }
 
@@ -103,10 +129,16 @@ export async function* fromArray<T>(items: readonly T[]): AsyncGenerator<T> {
  * Each stream must already be in time order, which holds because both are
  * stored in sequence order. Where a fix and a reading share a time, the fix
  * comes first (REQ-EXP-13).
+ *
+ * The segment advances when a fix starts a new one. A reading takes the
+ * segment of the latest fix before it. A gap is known to have ended only when
+ * the fix after it arrives, and a reading inside that gap is merged before
+ * that fix, so it keeps the earlier segment.
  */
 export async function* mergeByTime(
   fixes: AsyncIterable<Fix>,
   readings: AsyncIterable<MotionSample>,
+  pauses: readonly PauseInterval[] = [],
 ): AsyncGenerator<string> {
   const fixIter = fixes[Symbol.asyncIterator]();
   const readingIter = readings[Symbol.asyncIterator]();
@@ -114,16 +146,22 @@ export async function* mergeByTime(
   let nextFix = await fixIter.next();
   let nextReading = await readingIter.next();
 
+  let segment = 0;
+  let prev: Fix | null = null;
+
   while (!nextFix.done || !nextReading.done) {
     const takeReading =
       !nextReading.done && (nextFix.done === true || nextReading.value.t < nextFix.value.t);
 
     if (takeReading) {
-      yield motionRow(nextReading.value);
+      yield motionRow(nextReading.value, segment);
       nextReading = await readingIter.next();
     } else {
       // Not reached with both streams exhausted: the loop condition rules it out.
-      yield fixRow(nextFix.value as Fix);
+      const fix = nextFix.value as Fix;
+      if (prev && isBreak(prev.t, fix.t, pauses)) segment++;
+      yield fixRow(fix, segment);
+      prev = fix;
       nextFix = await fixIter.next();
     }
   }
@@ -138,8 +176,9 @@ export async function* mergeByTime(
 export async function renderCsv(
   fixes: AsyncIterable<Fix>,
   readings: AsyncIterable<MotionSample>,
+  pauses: readonly PauseInterval[] = [],
 ): Promise<string> {
   const lines: string[] = [CSV_HEADER];
-  for await (const row of mergeByTime(fixes, readings)) lines.push(row);
+  for await (const row of mergeByTime(fixes, readings, pauses)) lines.push(row);
   return lines.join(EOL) + EOL;
 }

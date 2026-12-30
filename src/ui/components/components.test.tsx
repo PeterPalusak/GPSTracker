@@ -15,6 +15,7 @@ import { ControlButtons } from './ControlButtons';
 import { PermissionGate } from './PermissionGate';
 import { SignalIndicator } from './SignalIndicator';
 import { StatisticsPanel } from './StatisticsPanel';
+import { T0, trackStatsOf } from '../../core/testFixtures';
 
 const noop = () => {};
 
@@ -76,12 +77,13 @@ describe('StatisticsPanel', () => {
     expect(html).not.toContain('stat-value');
   });
 
-  it('renders all nine metrics (REQ-STAT-4…13)', () => {
+  it('renders the nine metrics and stopped time (REQ-STAT-4…13, REQ-STAT-21)', () => {
     const html = render(<StatisticsPanel stats={stats} units="km" caption="20261119-0914" />);
     for (const label of [
       'Distance',
       'Overall time',
       'Moving time',
+      'Stopped time',
       'Average speed',
       'Max speed',
       'Min height',
@@ -91,7 +93,7 @@ describe('StatisticsPanel', () => {
     ]) {
       expect(html).toContain(label);
     }
-    expect(html.match(/stat-value/g)).toHaveLength(9);
+    expect(html.match(/stat-value/g)).toHaveLength(10);
   });
 
   it('gives the first three metrics more weight', () => {
@@ -180,5 +182,24 @@ describe('PermissionGate (REQ-PERM-1…3)', () => {
       />,
     );
     expect(html).toContain('app settings');
+  });
+});
+
+describe('StatisticsPanel provisional and quality (REQ-STAT-21, REQ-STAT-22)', () => {
+  it('marks live figures as provisional until Stop', () => {
+    const html = render(<StatisticsPanel stats={emptyStats()} units="km" caption={null} provisional />);
+    expect(html).toContain('Provisional until Stop');
+  });
+
+  it('shows the data-quality block for a finished log', () => {
+    const fixes = [
+      { logId: 'L', seq: 0, t: T0, lat: 48, lon: 17, alt: null, acc: 5, spd: null, hdg: null },
+      { logId: 'L', seq: 1, t: T0 + 1000, lat: 48.001, lon: 17, alt: null, acc: 5, spd: null, hdg: null },
+    ];
+    const stats = trackStatsOf(fixes, { startedAt: T0, endedAt: T0 + 1000, pauses: [] });
+    const html = render(<StatisticsPanel stats={stats} units="km" caption={null} />);
+    expect(html).toContain('Data quality');
+    expect(html).toContain('Excluded fixes');
+    expect(html).not.toContain('Provisional until Stop');
   });
 });

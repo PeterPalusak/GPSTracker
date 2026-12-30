@@ -67,7 +67,7 @@ export function LogTabs({ log, fixes, loading, units }: LogTabsProps) {
           (loading ? (
             <p class="muted tab-empty">Loading positions…</p>
           ) : (
-            <MapTab fixes={fixes} />
+            <MapTab fixes={fixes} pauses={log.pauses} />
           ))}
 
         {tab === 'elevation' &&

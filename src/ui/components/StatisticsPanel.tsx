@@ -8,7 +8,8 @@
  * once there is something to look at (analysis §9b #2).
  */
 
-import { statisticRows } from '../../core/format';
+import { qualityRows, statisticRows } from '../../core/format';
+import { isTrackStats } from '../../core/trackStats';
 import type { Stats, Units } from '../../core/types';
 
 interface StatisticsPanelProps {
@@ -16,9 +17,11 @@ interface StatisticsPanelProps {
   units: Units;
   /** Name of the log these figures belong to, or null in the empty state. */
   caption: string | null;
+  /** True while the log is recording: figures are provisional until Stop (REQ-STAT-22). */
+  provisional?: boolean;
 }
 
-export function StatisticsPanel({ stats, units, caption }: StatisticsPanelProps) {
+export function StatisticsPanel({ stats, units, caption, provisional = false }: StatisticsPanelProps) {
   // REQ-STAT-14: no logs means no statistics, not a grid of zeroes.
   if (!stats) {
     return (
@@ -36,6 +39,7 @@ export function StatisticsPanel({ stats, units, caption }: StatisticsPanelProps)
   return (
     <section class="stats" aria-label="Statistics">
       {caption && <h2 class="stats-caption">{caption}</h2>}
+      {provisional && <p class="stats-provisional">Provisional until Stop</p>}
 
       <div class="stats-primary">
         {primary.map((row) => (
@@ -60,6 +64,20 @@ export function StatisticsPanel({ stats, units, caption }: StatisticsPanelProps)
           </div>
         ))}
       </div>
+
+      {isTrackStats(stats) && (
+        <div class="stats-quality" aria-label="Data quality">
+          {qualityRows(stats, units).map((row) => (
+            <div class="stat stat-small" key={row.label}>
+              <span class="stat-value">
+                {row.value}
+                {row.unit && <span class="stat-unit">{row.unit}</span>}
+              </span>
+              <span class="stat-label">{row.label}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

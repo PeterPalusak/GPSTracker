@@ -12,6 +12,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { formatBytes } from '../../core/format';
 import type { Settings } from '../../core/settings';
 import type { ExportFormat, Units } from '../../core/types';
+import type { RouteActivity } from '../../core/cleaning/constants';
 import { getStorageUsage, type StorageUsage } from '../../platform/storage';
 
 interface SettingsScreenProps {
@@ -81,6 +82,19 @@ export function SettingsScreen({ settings, logCount, onChange }: SettingsScreenP
           { value: 'kml', label: 'KML' },
         ]}
         onSelect={(value) => onChange('exportFormat', value)}
+      />
+
+      <Choice<RouteActivity>
+        label="Route speed check"
+        hint="Sets the speed limit used to clean route logs. Car and motorbike allow 300 km/h. Changing it recalculates the statistics."
+        value={settings.routeActivity}
+        options={[
+          { value: 'walking', label: 'Walking' },
+          { value: 'bicycle', label: 'Bicycle' },
+          { value: 'car', label: 'Car' },
+          { value: 'motorbike', label: 'Motorbike' },
+        ]}
+        onSelect={(value) => onChange('routeActivity', value)}
       />
 
       <Choice<'on' | 'off'>

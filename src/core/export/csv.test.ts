@@ -35,11 +35,59 @@ async function merged(fixes: Fix[], readings: MotionSample[]): Promise<string[]>
   return rows;
 }
 
-describe('column layout (REQ-EXP-14)', () => {
-  it('has the header agreed in the plan, in order', () => {
+describe('column layout (REQ-EXP-14, REQ-EXP-22, REQ-EXP-24)', () => {
+  it('has the version 2 header, in order', () => {
     expect(CSV_HEADER).toBe(
-      'type,t_ms,time_utc,lat,lon,alt_m,acc_m,spd_mps,hdg_deg,x_mps2,y_mps2,z_mps2',
+      'type,t_ms,time_utc,lat,lon,alt_m,acc_m,spd_mps,hdg_deg,x_mps2,y_mps2,z_mps2,satellites,provider,flags,segment',
     );
+  });
+
+  it('keeps the twelve version 1 columns in their positions', () => {
+    expect(CSV_COLUMNS.slice(0, 12)).toEqual([
+      'type', 't_ms', 'time_utc', 'lat', 'lon', 'alt_m', 'acc_m', 'spd_mps', 'hdg_deg', 'x_mps2', 'y_mps2', 'z_mps2',
+    ]);
+  });
+});
+
+describe('version 2 columns (REQ-EXP-24)', () => {
+  it('writes satellites, provider, flags and segment for a fix', () => {
+    const row = parse(
+      fixRow({ ...fixAt(0, 0, 0), satellites: 9, provider: 'fused', flags: ['SPEED_GATE', 'STOP'] }, 2),
+    );
+    expect(row.satellites).toBe('9');
+    expect(row.provider).toBe('fused');
+    expect(row.flags).toBe('SPEED_GATE;STOP');
+    expect(row.segment).toBe('2');
+  });
+
+  it('leaves the new columns empty where nothing was reported, and for a reading', () => {
+    const row = parse(fixRow(fixAt(0, 0, 0), 0));
+    expect(row.satellites).toBe('');
+    expect(row.provider).toBe('');
+    expect(row.flags).toBe('');
+    const readingRow = parse(motionRow(reading(0, 16), 1));
+    expect(readingRow.satellites).toBe('');
+    expect(readingRow.flags).toBe('');
+    expect(readingRow.segment).toBe('1');
+  });
+
+  it('numbers a new segment at a gap over 60 s and at a pause', async () => {
+    const fixes = [fixAt(0, 0, 0), fixAt(1, 1000, 0), fixAt(2, 200_000, 0)];
+    const rows = await merged(fixes, []);
+    expect(rows.map((r) => parse(r).segment)).toEqual(['0', '0', '1']);
+
+    const paused: Fix[] = [fixAt(0, 0, 0), fixAt(1, 3000, 0)];
+    const pausedRows: string[] = [];
+    for await (const row of mergeByTime(fromArray(paused), fromArray([]), [{ from: T0 + 1000, to: T0 + 2000 }])) {
+      pausedRows.push(row);
+    }
+    expect(pausedRows.map((r) => parse(r).segment)).toEqual(['0', '1']);
+  });
+
+  it('gives a reading inside a gap the segment before the gap', async () => {
+    const fixes = [fixAt(0, 0, 0), fixAt(1, 200_000, 0)];
+    const rows = await merged(fixes, [reading(100_000, 5)]);
+    expect(rows.map((r) => parse(r).segment)).toEqual(['0', '0', '1']);
   });
 });
 
@@ -67,7 +115,7 @@ describe('number formatting (REQ-EXP-16, plan D-5)', () => {
 
 describe('a GPS fix row (REQ-EXP-12, REQ-EXP-15)', () => {
   it('fills the fix columns and leaves the reading columns empty', () => {
-    const row = parse(fixRow(fixAt(0, 0, 0, { alt: 212.44, spd: 12.4, acc: 8, hdg: 271.5 })));
+    const row = parse(fixRow(fixAt(0, 0, 0, { alt: 212.44, spd: 12.4, acc: 8, hdg: 271.5 }), 0));
     expect(row).toMatchObject({
       type: 'fix',
       t_ms: String(T0),
@@ -85,14 +133,14 @@ describe('a GPS fix row (REQ-EXP-12, REQ-EXP-15)', () => {
   });
 
   it('leaves unreported fix values empty', () => {
-    const row = parse(fixRow(fixAt(0, 0, 0)));
+    const row = parse(fixRow(fixAt(0, 0, 0), 0));
     expect(row).toMatchObject({ alt_m: '', spd_mps: '', hdg_deg: '' });
   });
 });
 
 describe('a reading row (REQ-EXP-12, REQ-EXP-15)', () => {
   it('fills the reading columns and leaves the fix columns empty', () => {
-    const row = parse(motionRow(reading(0, 16)));
+    const row = parse(motionRow(reading(0, 16), 0));
     expect(row).toMatchObject({
       type: 'motion',
       t_ms: String(T0 + 16),
@@ -110,12 +158,12 @@ describe('a reading row (REQ-EXP-12, REQ-EXP-15)', () => {
   });
 
   it('leaves an axis the device does not report empty (REQ-MOT-2)', () => {
-    const row = parse(motionRow({ logId: 'test-log', seq: 0, t: T0, x: null, y: 0.3, z: null }));
+    const row = parse(motionRow({ logId: 'test-log', seq: 0, t: T0, x: null, y: 0.3, z: null }, 0));
     expect(row).toMatchObject({ x_mps2: '', y_mps2: '0.300', z_mps2: '' });
   });
 
   it('gives the same instant in epoch ms and ISO UTC (REQ-EXP-15)', () => {
-    const row = parse(motionRow(reading(0, 1_234)));
+    const row = parse(motionRow(reading(0, 1_234), 0));
     expect(Date.parse(row.time_utc!)).toBe(Number(row.t_ms));
   });
 });

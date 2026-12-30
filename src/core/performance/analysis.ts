@@ -7,6 +7,8 @@
  * cached on the log (REQ-ACC-108).
  */
 
+import { isExcludingFlag } from '../cleaning/clean';
+import { CLEANING_VERSION } from '../cleaning/constants';
 import type { Fix, VehicleType } from '../types';
 import {
   ANALYSIS_VERSION,
@@ -109,11 +111,15 @@ export interface BrakingResult {
 
 export interface PerformanceResults {
   version: number;
+  /** Cleaning rules the fixes were judged by (§12). Recalculated when it changes. */
+  cleaningVersion: number;
   vehicle: VehicleType;
   /** Epoch ms when the log first reached Ready, or null. */
   readyAt: number | null;
   summary: {
     fixes: number;
+    /** Fixes the cleaning rules excluded before the analysis (REQ-ACC-122). */
+    excludedCleaning: number;
     excludedAccuracy: number;
     noSpeed: number;
     /** Fixes not inside any reported phase or braking event. */
@@ -395,7 +401,13 @@ function analyseBraking(
 // --- Assembly ---------------------------------------------------------------
 
 /** Analyse a stored log for one vehicle. */
-export function analysePerformance(fixes: readonly Fix[], vehicle: VehicleType): PerformanceResults {
+export function analysePerformance(allFixes: readonly Fix[], vehicle: VehicleType): PerformanceResults {
+  // REQ-ACC-122: the analysis reads the accepted fixes only, so one bad fix
+  // cannot create a speed or acceleration peak. A fix inside a stop has zero
+  // speed, whatever the device reports (§12, REQ-CLN-7).
+  const fixes = allFixes
+    .filter((f) => !(f.flags ?? []).some(isExcludingFlag))
+    .map((f) => ((f.flags ?? []).includes('STOP') ? { ...f, spd: 0 } : f));
   const { samples, excludedAccuracy, noSpeed } = buildSeries(fixes);
   const accel = windowedAccel(samples);
   const readyAt = firstReadyAt(fixes);
@@ -457,10 +469,12 @@ export function analysePerformance(fixes: readonly Fix[], vehicle: VehicleType):
 
   return {
     version: ANALYSIS_VERSION,
+    cleaningVersion: CLEANING_VERSION,
     vehicle,
     readyAt,
     summary: {
-      fixes: fixes.length,
+      fixes: allFixes.length,
+      excludedCleaning: allFixes.length - fixes.length,
       excludedAccuracy,
       noSpeed,
       outsideEvents,

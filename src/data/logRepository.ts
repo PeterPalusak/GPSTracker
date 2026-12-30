@@ -12,10 +12,11 @@ import type {
   LogType,
   MotionSample,
   PauseInterval,
-  Stats,
+  CleaningFlag,
   VehicleType,
 } from '../core/types';
 import type { PerformanceResults } from '../core/performance/analysis';
+import type { TrackStats } from '../core/trackStats';
 import { DEFAULT_VEHICLE } from '../core/performance/constants';
 import { openDatabase, pointRange, pointRangeFrom, type Database } from './db';
 
@@ -41,6 +42,21 @@ export interface NewLogOptions {
  * Fill in the fields added after logs were first stored (see LogMeta).
  * Every read goes through here, so the rest of the app can rely on them.
  */
+/**
+ * Gives a fix its defaults for the fields added in storage version 3.
+ *
+ * Records written before version 3 have no `satellites`, `provider` or `flags`.
+ * Reading them as null and [] keeps every consumer free of undefined checks.
+ */
+export function withFixDefaults(fix: Fix): Fix {
+  return {
+    ...fix,
+    satellites: fix.satellites ?? null,
+    provider: fix.provider ?? null,
+    flags: fix.flags ?? [],
+  };
+}
+
 export function withDefaults(meta: LogMeta): LogMeta {
   return {
     ...meta,
@@ -139,7 +155,7 @@ export class LogRepository {
   /** Close a log normally (REQ-REC-5) or as interrupted (REQ-REC-16). */
   async finaliseLog(
     logId: string,
-    update: { endedAt: number; status: 'finished' | 'unfinished'; stats: Stats },
+    update: { endedAt: number; status: 'finished' | 'unfinished'; stats: TrackStats },
   ): Promise<LogMeta> {
     const tx = this.db.transaction('logs', 'readwrite');
     const meta = await tx.store.get(logId);
@@ -183,8 +199,33 @@ export class LogRepository {
     await this.patch(logId, { performance: results });
   }
 
+  /**
+   * Write cleaning flags back to the fixes that changed (REQ-STO-2, §12).
+   * Positions, times, speeds and altitudes are never touched. Returns how many
+   * fixes were written.
+   */
+  async setFlags(
+    _logId: string,
+    fixes: readonly Fix[],
+    flags: readonly (readonly CleaningFlag[])[],
+  ): Promise<number> {
+    const changed: Fix[] = [];
+    fixes.forEach((fix, i) => {
+      const next = flags[i] ?? [];
+      const current = fix.flags ?? [];
+      if (next.length !== current.length || next.some((f, k) => f !== current[k])) {
+        changed.push({ ...fix, flags: [...next] });
+      }
+    });
+    if (changed.length === 0) return 0;
+    const tx = this.db.transaction('points', 'readwrite');
+    for (const fix of changed) await tx.store.put(fix);
+    await tx.done;
+    return changed.length;
+  }
+
   /** Cache computed statistics so reopening a log does not rescan points. */
-  async setStats(logId: string, stats: Stats): Promise<void> {
+  async setStats(logId: string, stats: TrackStats): Promise<void> {
     const tx = this.db.transaction('logs', 'readwrite');
     const meta = await tx.store.get(logId);
     if (!meta) return;
@@ -238,7 +279,7 @@ export class LogRepository {
   }
 
   async readPoints(logId: string): Promise<Fix[]> {
-    return this.db.getAll('points', pointRange(logId));
+    return (await this.db.getAll('points', pointRange(logId))).map(withFixDefaults);
   }
 
   /**
@@ -251,7 +292,7 @@ export class LogRepository {
     let from = 0;
     for (;;) {
       const page = await this.db.getAll('points', pointRangeFrom(logId, from), STREAM_PAGE);
-      for (const fix of page) yield fix;
+      for (const fix of page) yield withFixDefaults(fix);
       if (page.length < STREAM_PAGE) return;
       from = page[page.length - 1]!.seq + 1;
     }

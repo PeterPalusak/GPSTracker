@@ -133,7 +133,7 @@ export function MainScreen({
         )}
       </div>
 
-      <StatisticsPanel stats={stats} units={units} caption={caption} />
+      <StatisticsPanel stats={stats} units={units} caption={caption} provisional={open} />
 
       {pending && (
         <ConfirmDialog

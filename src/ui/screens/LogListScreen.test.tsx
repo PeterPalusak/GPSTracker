@@ -1,9 +1,8 @@
 import 'fake-indexeddb/auto';
 import render from 'preact-render-to-string';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { computeStats } from '../../core/statistics';
-import { T0, straightRun } from '../../core/testFixtures';
-import type { LogMeta, Stats, Units } from '../../core/types';
+import { T0, straightRun, trackStatsOf } from '../../core/testFixtures';
+import type { LogMeta, Units } from '../../core/types';
 import { LogRepository } from '../../data/logRepository';
 import { FakeSharer } from '../../platform/FakeSharer';
 import { LogList } from '../components/LogList';
@@ -19,7 +18,7 @@ beforeEach(async () => {
 const units: Units = 'km';
 
 function meta(overrides: Partial<LogMeta> = {}): LogMeta {
-  const stats: Stats = computeStats(straightRun(11, 10), {
+  const stats = trackStatsOf(straightRun(11, 10), {
     startedAt: T0,
     endedAt: T0 + 10_000,
     pauses: [],
@@ -136,7 +135,7 @@ describe('listing excludes a recording in progress', () => {
     await repo.finaliseLog(closed.id, {
       endedAt: T0 - 30_000,
       status: 'finished',
-      stats: computeStats([], { startedAt: T0 - 60_000, endedAt: T0 - 30_000, pauses: [] }),
+      stats: trackStatsOf([], { startedAt: T0 - 60_000, endedAt: T0 - 30_000, pauses: [] }),
     });
 
     const all = await repo.listLogs();

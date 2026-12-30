@@ -7,6 +7,7 @@
  */
 
 import type { Stats, Units } from './types';
+import type { TrackStats } from './trackStats';
 
 /** Exact by international agreement since 1959. */
 const METRES_PER_MILE = 1609.344;
@@ -129,11 +130,14 @@ export function statisticRows(stats: Stats, units: Units): StatisticRow[] {
   const distance = formatDistance(stats.distance, units);
   const avg = formatSpeed(stats.avgSpeed, units);
   const max = formatSpeed(stats.maxSpeed, units);
+  // Stopped time exists only for final (cleaned) figures; live figures show a dash.
+  const stopped = 'stoppedTime' in stats ? formatDuration((stats as TrackStats).stoppedTime) : '—';
 
   return [
     { label: 'Distance', value: distance.value, unit: distance.unit },
     { label: 'Overall time', value: formatDuration(stats.overallTime), unit: '' },
     { label: 'Moving time', value: formatDuration(stats.movingTime), unit: '' },
+    { label: 'Stopped time', value: stopped, unit: '' },
     { label: 'Average speed', value: avg.value, unit: avg.unit },
     { label: 'Max speed', value: max.value, unit: max.unit },
     { label: 'Min height', ...rest(formatAltitude(stats.minAlt, units)) },
@@ -144,3 +148,30 @@ export function statisticRows(stats: Stats, units: Units): StatisticRow[] {
 }
 
 const rest = (f: Formatted) => ({ value: f.value, unit: f.unit });
+
+/**
+ * The data-quality figures of a finished log (REQ-STAT-21): what cleaning
+ * excluded, how accurate the fixes were, and how much signal was lost.
+ */
+export function qualityRows(stats: TrackStats, units: Units): StatisticRow[] {
+  const q = stats.quality;
+  const excluded = q.fixesTotal - q.fixesAccepted;
+  const accuracy = formatHeight(q.medianAccuracy ?? 0, units);
+  const confirmed =
+    stats.stoppedTime > 0
+      ? `${Math.round((100 * q.stopTimeConfirmed) / stats.stoppedTime)}%`
+      : '—';
+
+  return [
+    { label: 'Signal loss', value: formatDuration(stats.signalLoss.time), unit: '' },
+    { label: 'Signal gaps', value: String(stats.signalLoss.count), unit: '' },
+    { label: 'Excluded fixes', value: `${excluded} of ${q.fixesTotal}`, unit: '' },
+    {
+      label: 'Median accuracy',
+      value: q.medianAccuracy === null ? '—' : accuracy.value,
+      unit: q.medianAccuracy === null ? '' : accuracy.unit,
+    },
+    { label: 'Stale time', value: formatDuration(q.staleTime), unit: '' },
+    { label: 'Stops confirmed', value: confirmed, unit: '' },
+  ];
+}

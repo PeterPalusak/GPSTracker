@@ -10,6 +10,7 @@ describe('defaults (REQ-SET-1, REQ-SET-8)', () => {
       wantedSpeedKmh: null,
       alertVibration: true,
       alertNoticeSeen: false,
+      routeActivity: 'car',
     });
   });
 });
@@ -75,5 +76,13 @@ describe('parseSettingsJson', () => {
 
   it('defaults on corrupt JSON rather than throwing', () => {
     expect(parseSettingsJson('{not json')).toEqual(DEFAULT_SETTINGS);
+  });
+});
+
+describe('route activity (REQ-SET-13)', () => {
+  it('keeps a valid activity and falls back to car for anything else', () => {
+    expect(parseSettings({ routeActivity: 'bicycle' }).routeActivity).toBe('bicycle');
+    expect(parseSettings({ routeActivity: 'boat' }).routeActivity).toBe('car');
+    expect(parseSettings({}).routeActivity).toBe('car');
   });
 });

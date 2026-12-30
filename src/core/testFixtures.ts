@@ -6,7 +6,9 @@
  * fixtures once Phase 0 produces some (Implementation_Plan §6).
  */
 
-import type { Fix } from './types';
+import { CLEANING_VERSION } from './cleaning/constants';
+import { computeTrackStats, type TrackStats } from './trackStats';
+import type { Fix, PauseInterval, Stats } from './types';
 
 export const T0 = Date.UTC(2026, 10, 19, 9, 0, 0); // 2026-11-19T09:00:00Z
 
@@ -60,4 +62,30 @@ export function stationary(count: number, startSeq = 0, startT = 0): Fix[] {
   return Array.from({ length: count }, (_, i) =>
     fixAt(startSeq + i, startT + i * 1000, 0, { spd: 0 }),
   );
+}
+
+/** Track statistics for a set of fixes, judged as a car (fixtures only). */
+export function trackStatsOf(
+  fixes: readonly Fix[],
+  opts: { startedAt: number; endedAt: number; pauses: readonly PauseInterval[] },
+): TrackStats {
+  return computeTrackStats(fixes, { ...opts, activity: 'car' }).stats;
+}
+
+/** Full track statistics from plain statistics, with empty quality fields (fixtures only). */
+export function asTrackStats(stats: Stats): TrackStats {
+  return {
+    ...stats,
+    stoppedTime: 0,
+    signalLoss: { time: 0, count: 0 },
+    quality: {
+      fixesTotal: 0,
+      fixesAccepted: 0,
+      excluded: {},
+      medianAccuracy: null,
+      staleTime: 0,
+      stopTimeConfirmed: 0,
+    },
+    cleaning: { version: CLEANING_VERSION, activity: 'car' },
+  };
 }

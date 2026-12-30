@@ -7,6 +7,7 @@
 
 import type { ExportFormat, Units, VehicleType } from './types';
 import { DEFAULT_VEHICLE } from './performance/constants';
+import { ROUTE_ACTIVITIES, type RouteActivity } from './cleaning/constants';
 
 export interface Settings {
   /** Display units. Storage and exports stay SI (REQ-SET-2a, REQ-EXP-10). */
@@ -20,6 +21,8 @@ export interface Settings {
   alertVibration: boolean;
   /** Set once the one-time safety notice has been shown (REQ-ACC-157). */
   alertNoticeSeen: boolean;
+  /** Activity for the speed checks of route logs (REQ-SET-13). */
+  routeActivity: RouteActivity;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -29,6 +32,7 @@ export const DEFAULT_SETTINGS: Settings = {
   wantedSpeedKmh: null,
   alertVibration: true,
   alertNoticeSeen: false,
+  routeActivity: 'car', // REQ-SET-13
 };
 
 const VEHICLES: readonly VehicleType[] = ['motorcycle', 'car', 'bicycle'];
@@ -74,6 +78,9 @@ export function parseSettings(raw: unknown): Settings {
       typeof value.alertVibration === 'boolean'
         ? value.alertVibration
         : DEFAULT_SETTINGS.alertVibration,
+    routeActivity: ROUTE_ACTIVITIES.includes(value.routeActivity as RouteActivity)
+      ? (value.routeActivity as RouteActivity)
+      : DEFAULT_SETTINGS.routeActivity,
     alertNoticeSeen:
       typeof value.alertNoticeSeen === 'boolean'
         ? value.alertNoticeSeen
