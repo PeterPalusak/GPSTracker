@@ -148,4 +148,18 @@ describe('performance log', () => {
     expect(log.type).toBe('route');
     expect(log.vehicle).toBeNull();
   });
+
+  it('tells the alert which kind of log is open, and none when idle', async () => {
+    expect(recorder.openLogType).toBeNull();
+
+    await recorder.start();
+    expect(recorder.openLogType).toBe('route');
+    await recorder.stop();
+    expect(recorder.openLogType).toBeNull();
+
+    await recorder.start({ type: 'performance', vehicle: 'car' });
+    expect(recorder.openLogType).toBe('performance');
+    await recorder.stop();
+    expect(recorder.openLogType).toBeNull();
+  });
 });
