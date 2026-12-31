@@ -108,6 +108,20 @@ describe('LogList (REQ-NAV-2, REQ-NAV-3)', () => {
     );
     expect(html).toContain('mi');
   });
+
+  it('labels each row with the screen that recorded it (REQ-NAV-25)', () => {
+    const html = render(
+      <LogList
+        logs={[meta({ id: 'a', type: 'route' }), meta({ id: 'b', type: 'performance' })]}
+        selectedId={null}
+        units="km"
+        onSelect={noop}
+        onDelete={noop}
+      />,
+    );
+    expect(html).toContain('>GPS<');
+    expect(html).toContain('>Performance<');
+  });
 });
 
 describe('LogListScreen', () => {

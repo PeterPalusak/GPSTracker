@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fixAt, straightRun, T0 } from '../testFixtures';
 import type { Fix, LogMeta } from '../types';
-import { exportLog, GPX_MIME, KML_MIME, toGpx, toKml } from './index';
+import { exportBaseName, exportLog, GPX_MIME, KML_MIME, toGpx, toKml } from './index';
 
 const log: LogMeta = {
   id: 'log-1',
@@ -112,8 +112,25 @@ describe('KML (REQ-EXP-9)', () => {
 
 describe('exportLog (REQ-EXP-1, REQ-EXP-2)', () => {
   it('names the file after the log, with the right extension', () => {
-    expect(exportLog(log, fixes, 'gpx').name).toBe('20261119-0914.gpx');
-    expect(exportLog(log, fixes, 'kml').name).toBe('20261119-0914.kml');
+    expect(exportLog(log, fixes, 'gpx').name).toBe('20261119-0914_tracker.gpx');
+    expect(exportLog(log, fixes, 'kml').name).toBe('20261119-0914_tracker.kml');
+  });
+
+  it('marks a performance log in its file name (REQ-NAV-35)', () => {
+    const perf = { ...log, type: 'performance' as const };
+    expect(exportLog(perf, fixes, 'gpx').name).toBe('20261119-0914_performance.gpx');
+    expect(exportLog(perf, fixes, 'kml').name).toBe('20261119-0914_performance.kml');
+  });
+
+  it('treats a log with no type as a GPS route log (REQ-ACC-105)', () => {
+    const untyped: LogMeta = { ...log };
+    delete untyped.type;
+    expect(exportBaseName(untyped)).toBe('20261119-0914_tracker');
+  });
+
+  it('keeps the stored log name unchanged', () => {
+    exportLog({ ...log, type: 'performance' }, fixes, 'gpx');
+    expect(log.name).toBe('20261119-0914');
   });
 
   it('sets a specific MIME type, not a generic one', () => {

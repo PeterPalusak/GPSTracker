@@ -42,6 +42,8 @@ function screen(overrides: Partial<Parameters<typeof PerformanceScreen>[0]> = {}
       permission="granted"
       canOpenSettings={false}
       indicative={true}
+      wakeLock={{ supported: true, held: false }}
+      visit={0}
       onRequestPermission={() => {}}
       onOpenSettings={() => {}}
       revision={0}

@@ -103,18 +103,17 @@ export function LogListScreen({
 
       {selected && (
         <div class="export-bar">
-          {selected.type !== 'performance' && (
-            <button
-              type="button"
-              class="btn btn-export"
-              disabled={loadingPoints || fixes.length === 0}
-              onClick={handleExport}
-            >
-              {loadingPoints
-                ? 'Preparing…'
-                : `Share as ${exportFormat.toUpperCase()}`}
-            </button>
-          )}
+          {/* D-H6: a performance log exports like any other log (REQ-ACC-107). */}
+          <button
+            type="button"
+            class="btn btn-export"
+            disabled={loadingPoints || fixes.length === 0}
+            onClick={handleExport}
+          >
+            {loadingPoints
+              ? 'Preparing…'
+              : `Share as ${exportFormat.toUpperCase()}`}
+          </button>
           <CsvExportButton status={csv.status} onShare={handleCsvShare} />
           {exportResult && (
             <span class="export-note muted">

@@ -29,7 +29,7 @@ describe('preparing a log for export (REQ-EXP-11, REQ-EXP-17, REQ-EXP-18)', () =
     const log = await repo.createLog({ startedAt: T0 });
     const file = await prepareCsvExport(repo, log);
 
-    expect(file.name).toBe(`${log.name}.${CSV_EXTENSION}`);
+    expect(file.name).toBe(`${log.name}_tracker.${CSV_EXTENSION}`);
     expect(file.mimeType).toBe(CSV_MIME);
   });
 

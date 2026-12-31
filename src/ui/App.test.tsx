@@ -31,21 +31,63 @@ beforeEach(async () => {
   recorder = new Recorder({ repository: repo, source, now: () => clock });
 });
 
+function shell(initialScreen?: 'home' | 'gps' | 'performance' | 'logs' | 'settings') {
+  return render(
+    <App
+      recorder={recorder}
+      repository={repo}
+      sharer={new FakeSharer()}
+      settingsStore={new MemorySettingsStore()}
+      {...(initialScreen ? { initialScreen } : {})}
+    />,
+  );
+}
+
 describe('App shell', () => {
   it('renders without throwing', () => {
-    const html = render(<App recorder={recorder} repository={repo} sharer={new FakeSharer()} settingsStore={new MemorySettingsStore()} />);
-    expect(html).toContain('GPS Logger');
+    expect(shell()).toContain('GPS Logger');
   });
 
-  it('offers navigation to the logs and settings screens (REQ-NAV-1, REQ-NAV-7)', () => {
-    const html = render(<App recorder={recorder} repository={repo} sharer={new FakeSharer()} settingsStore={new MemorySettingsStore()} />);
+  it('opens on Home with the four destinations (REQ-NAV-21)', () => {
+    const html = shell();
+    expect(html).toContain('GPS Tracker');
+    expect(html).toContain('>Performance<');
     expect(html).toContain('>Logs<');
     expect(html).toContain('>Settings<');
   });
 
-  it('starts on the main screen with the controls visible', () => {
-    const html = render(<App recorder={recorder} repository={repo} sharer={new FakeSharer()} settingsStore={new MemorySettingsStore()} />);
-    expect(html).toContain('>Start<');
+  it('shows no tracker controls on Home, and no top navigation bar (REQ-NAV-21, REQ-NAV-22)', () => {
+    // The Performance screen stays mounted but hidden (REQ-NAV-31), so its
+    // Start button is in the markup. Check for content only the GPS screen shows.
+    const html = shell();
+    expect(html).not.toContain('No rides recorded yet');
+    expect(html).not.toContain('nav-btn');
+  });
+
+  it('asks for location and disables all four buttons until it is granted (REQ-NAV-36)', () => {
+    // The shell starts with permission unknown, so this is the state at app start.
+    const html = shell();
+    expect(html).toContain('Location needed');
+    expect(html).toContain('Permit Location');
+    const buttons = html.slice(html.indexOf('home-buttons'));
+    expect(buttons.match(/disabled/g)).toHaveLength(4);
+  });
+
+  it('has no Home icon on the Home screen, and the title is not a control (REQ-NAV-33)', () => {
+    const html = shell();
+    expect(html).not.toContain('aria-label="Home"');
+  });
+
+  it('gives every other screen a Home icon and its own title (REQ-NAV-22, REQ-NAV-33)', () => {
+    expect(shell('gps')).toContain('aria-label="Home"');
+    expect(shell('gps')).toContain('>GPS Tracker<');
+    expect(shell('performance')).toContain('>Performance<');
+    expect(shell('logs')).toContain('>Logs<');
+    expect(shell('settings')).toContain('>Settings<');
+  });
+
+  it('shows the GPS Tracker statistics on its own screen (REQ-NAV-23)', () => {
+    expect(shell('gps')).toContain('No rides recorded yet');
   });
 });
 
@@ -56,6 +98,7 @@ describe('MainScreen', () => {
     permission: 'granted' as const,
     canOpenSettings: false,
     lastLog: null,
+    wakeLock: { supported: true, held: false },
     onRequestPermission: () => {},
     onOpenSettings: () => {},
     onLogsChanged: () => {},
@@ -68,6 +111,12 @@ describe('MainScreen', () => {
 
   it('replaces the controls with a permission prompt when refused (REQ-PERM-1)', () => {
     const html = render(<MainScreen {...props} recorder={recorder} permission="denied" />);
+    expect(html).toContain('Permit Location');
+    expect(html).not.toContain('>Start<');
+  });
+
+  it('asks for permission when it is not yet granted, not only when refused (REQ-PERM-1)', () => {
+    const html = render(<MainScreen {...props} recorder={recorder} permission="prompt" />);
     expect(html).toContain('Permit Location');
     expect(html).not.toContain('>Start<');
   });

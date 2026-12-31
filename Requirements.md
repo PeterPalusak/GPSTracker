@@ -38,13 +38,13 @@
 
 ## 3. Recording controls
 
-The main screen shall provide three recording controls: a combined **Start / Stop** button, a combined **Pause / Re-Start** button, and **Cancel**.
+The GPS Tracker screen shall provide three recording controls: a combined **Start / Stop** button, a combined **Pause / Re-Start** button, and **Cancel**.
 
 ### 3.0 Initial state
 
 | ID | Requirement |
 |---|---|
-| REQ-REC-0 | When the app is opened, the combined button shall show **Start** and shall not be highlighted. The Pause and Cancel buttons shall be disabled. |
+| REQ-REC-0 | When the app is opened, it shall show the Home screen (REQ-NAV-21) and no recording shall start. When the GPS Tracker screen is entered with no route log open, a new log starts (REQ-NAV-23, REQ-NAV-27). If the log cannot start (for example, location is refused), the combined button shall show **Start**, not highlighted, and the Pause and Cancel buttons shall be disabled. |
 
 ### 3.1 Start / Stop button
 
@@ -94,7 +94,7 @@ A single button serves both functions. Its label and appearance indicate whether
 
 | State | Start / Stop button | Pause / Re-Start button | Cancel |
 |---|---|---|---|
-| Idle (no log open) — including on app open, REQ-REC-0 | **Start**, enabled, not highlighted | Disabled | Disabled |
+| Idle (no log open) on the GPS Tracker screen, REQ-REC-0 | **Start**, enabled, not highlighted | Disabled | Disabled |
 | Recording | **Stop**, enabled, highlighted | **Pause**, enabled | Enabled |
 | Paused | **Stop**, enabled, highlighted | **Re-Start**, enabled | Enabled |
 
@@ -102,16 +102,39 @@ The highlight on the combined button means *a log is open*. Whether that log is 
 
 ## 4. Additional screens
 
+### 4.0 Home screen and navigation
+
+The app opens on a Home screen. Every other screen is reached from Home and left through its Home icon. Only the Home icon moves between screens. (Added with Add_Home_Screen_Plan.md, 2026-12-31.)
+
+| ID | Requirement |
+|---|---|
+| REQ-NAV-21 | The app shall open on a **Home** screen. It shall show four buttons: **GPS Tracker**, **Performance**, **Logs** and **Settings**. Nothing else is required on the Home screen. |
+| REQ-NAV-22 | Every screen other than Home shall have a **Home** icon in its header that returns to the Home screen. It is the only way to move between screens. Pressing it shall not stop, pause or resume a log. |
+| REQ-NAV-23 | The **GPS Tracker** button shall open the GPS Tracker screen (§3). If no route log is open, it shall also start a route log at once, as the Start control does (REQ-REC-1). If a route log is already open (running or paused), it shall only open the screen and leave the log unchanged (REQ-NAV-27). Subject to REQ-NAV-28, REQ-NAV-29 and REQ-NAV-32. |
+| REQ-NAV-24 | The **Performance** button shall open the Performance screen. If no performance log is open, it shall also start a performance log at once, as the Start control does (REQ-ACC-10). If a performance log is already open (running or paused), it shall only open the screen and leave the log unchanged (REQ-NAV-27). Subject to REQ-NAV-28, REQ-NAV-29 and REQ-NAV-32. |
+| REQ-NAV-25 | The **Logs** button shall open the list of logs. The list shall include both route logs and performance logs, each row labelled **GPS** or **Performance** (REQ-NAV-2, REQ-ACC-107). |
+| REQ-NAV-26 | The **Settings** button shall open the Settings screen (REQ-NAV-7). |
+| REQ-NAV-27 | Entering a tracking screen from another screen shall act on that screen's log as follows: (a) if no log of that screen's type is open, a new log starts; (b) if a log of that type is open and running, the log continues unchanged; (c) if it is open and paused, the log stays paused and is not resumed. Starting shall not happen on app open, on re-render, or when the screen is already showing. After the user presses Stop, the screen does not start a new log until the user leaves and re-enters it. |
+| REQ-NAV-28 | At most one recording shall be active at a time. If a log is already open, entering a tracking screen shall not start a second one. The screen shall show a notice that names the open log and says where it can be stopped. This is a safety check: the Home screen (REQ-NAV-32) already prevents the case from the UI. |
+| REQ-NAV-29 | A tracking screen shall show **Permit Location** (REQ-PERM-1) while location is not granted, unless a log is open. A log shall start only when location is granted. |
+| REQ-NAV-30 | Leaving a tracking screen shall not stop, pause or resume its log, whether running or paused. Recording continues under §10. When the user returns to the screen, it shall show the current state of the log, not the initial state. |
+| REQ-NAV-31 | The Performance screen shall stay mounted while hidden, so that readiness, the wake lock and the wanted-speed alert keep running during a run. |
+| REQ-NAV-32 | While a route or performance log is open (recording or paused), the Home screen shall disable the other tracker's button and show the reason in its text: **Performance (stop GPS Tracker first)** when a route log is open, and **GPS Tracker (stop Performance first)** when a performance log is open. The open log's button stays enabled. When no log is open, both are enabled. **Logs** and **Settings** stay enabled while a log is open. |
+| REQ-NAV-33 | The Home screen shall show the title "GPS Logger", which is not a control. Each other screen shall show its own name as its title: **GPS Tracker**, **Performance**, **Logs** or **Settings**. |
+| REQ-NAV-34 | On the Home screen, the button of an open log shall end with its state: **GPS Tracker (started)** or **GPS Tracker (paused)**, and likewise **Performance (started)** or **Performance (paused)**. While a log is open, the Home screen shall also show a status line naming it. |
+| REQ-NAV-35 | Exported files of a route log shall have `_tracker` added to the file name, before the extension. Exported files of a performance log shall have `_performance` added, including its PNG charts. This applies to every export format (GPX, KML, CSV, PNG). The stored log name is unchanged. |
+| REQ-NAV-36 | Location permission shall be checked when the app starts and kept up to date while it runs. While location is not granted, the Home screen shall show that location is needed, offer **Permit Location**, and disable its four buttons. When location is granted the buttons are enabled. This applies whether or not a log is open. |
+
 ### 4.1 List of logs
 
 | ID | Requirement |
 |---|---|
-| REQ-NAV-1 | A **List of logs** button shall open a separate screen. |
+| REQ-NAV-1 | The **Logs** button on the Home screen shall open the list of logs (REQ-NAV-25). |
 | REQ-NAV-2 | The screen shall list all recorded logs and allow the user to scroll through them. |
 | REQ-NAV-3 | The user shall be able to select a log to view. |
 | REQ-NAV-4 | The selected log shall be displayed in the dedicated area at the bottom of the screen, using the tabbed view defined in §4.4. |
 | REQ-NAV-5 | The screen shall provide an **Export** button and an **Export CSV** button. |
-| REQ-NAV-6 | **Export** shall export the selected log in the format configured in Settings (KML or GPX). |
+| REQ-NAV-6 | **Export** shall export the selected log in the format configured in Settings (KML or GPX), with the file-name suffix of REQ-NAV-35. |
 | REQ-NAV-8 | Each log in the list shall have a **Delete** button that deletes that log, all its recorded positions and all its accelerometer readings. |
 | REQ-NAV-8a | **Delete** shall require explicit confirmation before the log is removed. The action is destructive and cannot be undone. |
 | REQ-NAV-9 | Logs closed by the recovery process (REQ-REC-16) shall be visibly marked **"unfinished"** in the list. |
@@ -120,7 +143,7 @@ The highlight on the combined button means *a log is open*. Whether that log is 
 
 | ID | Requirement |
 |---|---|
-| REQ-NAV-7 | A **Settings** button shall open a separate screen on which the settings in section 6 can be changed. |
+| REQ-NAV-7 | The **Settings** button on the Home screen shall open the Settings screen, on which the settings in section 6 can be changed (REQ-NAV-26). |
 
 ### 4.3 Export and sharing
 
@@ -171,7 +194,7 @@ The highlight on the combined button means *a log is open*. Whether that log is 
 
 | ID | Requirement |
 |---|---|
-| REQ-STAT-1 | The bottom portion of the main screen — at least half the screen height — shall display statistics. The main screen shows statistics only; the tabbed view of §4.4 applies to the log list screen. |
+| REQ-STAT-1 | The bottom portion of the GPS Tracker screen — at least half the screen height — shall display statistics. The GPS Tracker screen shows statistics only; the tabbed view of §4.4 applies to the log list screen. |
 | REQ-STAT-2 | While logging is active, the panel shall show statistics for the current log. |
 | REQ-STAT-3 | While logging is not active, the panel shall show statistics for the most recent log. |
 | REQ-STAT-14 | Where no logs exist, the panel shall show an empty state and no statistics. |

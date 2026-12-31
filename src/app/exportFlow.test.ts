@@ -62,7 +62,7 @@ describe('recording then exporting', () => {
     const outcome = await sharer.share(file);
 
     expect(outcome).toBe('shared');
-    expect(sharer.last?.name).toBe(`${log.name}.gpx`);
+    expect(sharer.last?.name).toBe(`${log.name}_tracker.gpx`);
     expect(sharer.last!.text.match(/<trkpt /g)).toHaveLength(25);
   });
 
@@ -72,7 +72,7 @@ describe('recording then exporting', () => {
 
     await sharer.share(exportLog(log, fixes, 'kml'));
 
-    expect(sharer.last?.name).toBe(`${log.name}.kml`);
+    expect(sharer.last?.name).toBe(`${log.name}_tracker.kml`);
     expect(sharer.last!.text).toContain('<LineString>');
   });
 
