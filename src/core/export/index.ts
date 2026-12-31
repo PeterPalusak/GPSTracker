@@ -27,6 +27,15 @@ export interface ExportFile {
   bytes?: Uint8Array;
 }
 
+/**
+ * The file name of a log, without extension: its name, then `_tracker` for a
+ * GPS route log or `_performance` for a performance log (REQ-NAV-35). The
+ * stored log name is not changed.
+ */
+export function exportBaseName(log: LogMeta): string {
+  return `${log.name}${log.type === 'performance' ? '_performance' : '_tracker'}`;
+}
+
 export function exportLog(
   log: LogMeta,
   fixes: readonly Fix[],
@@ -34,13 +43,13 @@ export function exportLog(
 ): ExportFile {
   if (format === 'kml') {
     return {
-      name: `${log.name}.${KML_EXTENSION}`,
+      name: `${exportBaseName(log)}.${KML_EXTENSION}`,
       mimeType: KML_MIME,
       text: toKml(log, fixes),
     };
   }
   return {
-    name: `${log.name}.${GPX_EXTENSION}`,
+    name: `${exportBaseName(log)}.${GPX_EXTENSION}`,
     mimeType: GPX_MIME,
     text: toGpx(log, fixes),
   };
@@ -57,7 +66,7 @@ export async function exportCsv(
   readings: AsyncIterable<MotionSample>,
 ): Promise<ExportFile> {
   return {
-    name: `${log.name}.${CSV_EXTENSION}`,
+    name: `${exportBaseName(log)}.${CSV_EXTENSION}`,
     mimeType: CSV_MIME,
     text: await renderCsv(fixes, readings, log.pauses),
   };

@@ -15,7 +15,7 @@ import { useAnalysis, analyseAndCache } from '../../app/useAnalysis';
 import { useReadiness } from '../../app/useReadiness';
 import { useRecorderSnapshot } from '../../app/useRecorder';
 import type { Recorder } from '../../app/recorder';
-import { useWakeLock } from '../../app/useWakeLock';
+import type { UseWakeLockResult } from '../../app/useWakeLock';
 import type { EventKind } from '../../core/performance/export';
 import { VEHICLE_LABELS } from '../../core/performance/constants';
 import type { Settings } from '../../core/settings';
@@ -40,6 +40,13 @@ interface PerformanceScreenProps {
   canOpenSettings: boolean;
   /** True on the PWA, where readiness cannot check satellites (REQ-ACC-22). */
   indicative: boolean;
+  /** Held by the shell, so it survives this screen being hidden (REQ-NAV-31). */
+  wakeLock: UseWakeLockResult;
+  /**
+   * Counts the visits to this screen from Home. Results shown in one visit
+   * are not shown in the next: a new visit starts with no results (D-H5).
+   */
+  visit: number;
   onRequestPermission: () => void;
   onOpenSettings: () => void;
   /** Bumped when stored logs change, so the list reloads. */
@@ -59,6 +66,8 @@ export function PerformanceScreen({
   permission,
   canOpenSettings,
   indicative,
+  wakeLock,
+  visit,
   onRequestPermission,
   onOpenSettings,
   revision,
@@ -66,11 +75,12 @@ export function PerformanceScreen({
 }: PerformanceScreenProps) {
   const snapshot = useRecorderSnapshot(recorder);
   const readiness = useReadiness(recorder);
-  const wakeLock = useWakeLock(snapshot.recording !== 'idle');
 
   const [tab, setTab] = useState<EventKind>('acceleration');
   const [logs, setLogs] = useState<LogMeta[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** The visit in which a result was last chosen (by Stop, or from the list). */
+  const [resultsVisit, setResultsVisit] = useState(-1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -85,7 +95,11 @@ export function PerformanceScreen({
     void reloadLogs();
   }, [reloadLogs, revision]);
 
-  const selected = logs.find((log) => log.id === selectedId) ?? logs[0] ?? null;
+  // D-H5: a new visit shows no results. They are still in the list, and in Logs.
+  const showResults = resultsVisit === visit;
+  const selected = showResults
+    ? (logs.find((log) => log.id === selectedId) ?? logs[0] ?? null)
+    : null;
   const analysis = useAnalysis(repository, selected);
 
   const start = async () => {
@@ -112,6 +126,7 @@ export function PerformanceScreen({
       if (finished) {
         await analyseAndCache(repository, finished);
         setSelectedId(finished.id);
+        setResultsVisit(visit);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The log could not be saved.');
@@ -122,7 +137,8 @@ export function PerformanceScreen({
     }
   };
 
-  const blocked = permission === 'denied' && !open;
+  // REQ-PERM-1: any state other than granted shows Permit Location, unless a log is open.
+  const blocked = permission !== 'granted' && !open;
   const soundBlocked = open && settings.wantedSpeedKmh !== null && !alarmSoundReady();
 
   return (
@@ -198,8 +214,16 @@ export function PerformanceScreen({
           <span class="muted">Performance log</span>
           <select
             value={selected?.id ?? ''}
-            onChange={(e) => setSelectedId((e.target as HTMLSelectElement).value)}
+            onChange={(e) => {
+              setSelectedId((e.target as HTMLSelectElement).value);
+              setResultsVisit(visit);
+            }}
           >
+            {selected === null && (
+              <option value="" disabled>
+                Choose a log
+              </option>
+            )}
             {logs.map((log) => (
               <option key={log.id} value={log.id}>
                 {log.name} · {VEHICLE_LABELS[log.vehicle ?? 'motorcycle']}

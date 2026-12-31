@@ -1,14 +1,21 @@
 /**
- * Application shell: navigation between the three screens, and the
- * one-time startup work (recover an interrupted log, ask for persistent
- * storage, read the permission state).
+ * Application shell: navigation between the Home screen and its four
+ * destinations, and the one-time startup work (recover an interrupted log,
+ * ask for persistent storage, read the permission state).
  *
- * Navigation is a piece of state rather than a router — there are three
- * screens, and a routing library would be more code than the feature.
+ * Navigation is a piece of state rather than a router. Every screen other
+ * than Home is reached from Home and left through its Home icon
+ * (REQ-NAV-21, REQ-NAV-22).
  */
 
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import type { Recorder } from '../app/recorder';
+import { useOpenLog } from '../app/useOpenLog';
+import { useWakeLock } from '../app/useWakeLock';
+import { entryAction, TRACKER_LABEL, type TrackerKind } from '../app/entryStart';
+import { unlockAlarm } from '../platform/alarm';
+import { AppHeader } from './components/AppHeader';
+import { HomeScreen } from './screens/HomeScreen';
 import { useSettings } from '../app/useSettings';
 import { useWantedSpeedAlert } from '../app/useWantedSpeedAlert';
 import { kmhToMps } from '../core/performance/constants';
@@ -34,17 +41,41 @@ import { LogListScreen } from './screens/LogListScreen';
 import { MainScreen } from './screens/MainScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 
-export type Screen = 'main' | 'performance' | 'logs' | 'settings';
+export type Screen = 'home' | 'gps' | 'performance' | 'logs' | 'settings';
+
+const TITLES: Record<Screen, string> = {
+  home: 'GPS Logger',
+  gps: 'GPS Tracker',
+  performance: 'Performance',
+  logs: 'Logs',
+  settings: 'Settings',
+};
 
 interface AppProps {
   recorder: Recorder;
   repository: LogRepository;
   sharer: Sharer;
   settingsStore: SettingsStore;
+  /** For tests: the screen to show first. The app itself always opens on Home. */
+  initialScreen?: Screen;
 }
 
-export function App({ recorder, repository, sharer, settingsStore }: AppProps) {
-  const [screen, setScreen] = useState<Screen>('main');
+export function App({
+  recorder,
+  repository,
+  sharer,
+  settingsStore,
+  initialScreen = 'home',
+}: AppProps) {
+  const [screen, setScreen] = useState<Screen>(initialScreen);
+  const openLog = useOpenLog(recorder);
+  // REQ-BG-1/REQ-BG-2: held while any log is open, including through pauses,
+  // and kept here so it survives leaving a tracking screen (REQ-NAV-30).
+  const wakeLock = useWakeLock(openLog !== null);
+  /** A message for the tracking screen, such as a refused start (REQ-NAV-28). */
+  const [notice, setNotice] = useState<string | null>(null);
+  /** Counts visits to the Performance screen, so it can start each visit without results (D-H5). */
+  const [performanceVisit, setPerformanceVisit] = useState(0);
   const [permission, setPermission] = useState<LocationPermission>('unknown');
   const [lastLog, setLastLog] = useState<LogMeta | null>(null);
   const [logCount, setLogCount] = useState(0);
@@ -131,36 +162,57 @@ export function App({ recorder, repository, sharer, settingsStore }: AppProps) {
     await openAppSettings();
   }, []);
 
+  /** Start a log of this kind now (REQ-NAV-23, REQ-NAV-24). */
+  const startTracker = useCallback(
+    async (kind: TrackerKind) => {
+      setNotice(null);
+      try {
+        if (kind === 'route') await recorder.start();
+        else await recorder.start({ type: 'performance', vehicle: settings.vehicle });
+      } catch (e) {
+        setNotice(e instanceof Error ? e.message : `${TRACKER_LABEL[kind]} could not be started.`);
+      }
+      void refreshLogs();
+    },
+    [recorder, settings.vehicle, refreshLogs],
+  );
+
+  /**
+   * Open a tracker from Home. What happens depends on the open log and on
+   * permission (`entryAction`, REQ-NAV-27 to REQ-NAV-29). Called from a tap,
+   * so the alarm sound can be unlocked here, where the browser allows it.
+   */
+  const openTracker = useCallback(
+    (kind: TrackerKind) => {
+      setNotice(null);
+      setScreen(kind === 'route' ? 'gps' : 'performance');
+      if (kind === 'performance') setPerformanceVisit((n) => n + 1);
+
+      const action = entryAction(kind, openLog, permission);
+      if (action === 'blocked' && openLog) {
+        setNotice(`${TRACKER_LABEL[openLog.kind]} is running. Stop it on its screen first.`);
+      } else if (action === 'start') {
+        if (kind === 'performance') unlockAlarm();
+        void startTracker(kind);
+      }
+      // 'open': the log is already running or paused and is left unchanged.
+    },
+    [openLog, permission, startTracker],
+  );
+
+  /** The Home icon. */
+  const goHome = useCallback(() => {
+    setNotice(null);
+    setScreen('home');
+  }, []);
+
   return (
     <div class="app">
-      <header class="app-bar">
-        <h1 onClick={() => setScreen('main')}>GPS Logger</h1>
-        <nav>
-          <button
-            type="button"
-            class={`nav-btn${screen === 'performance' ? ' is-active' : ''}`}
-            onClick={() => setScreen('performance')}
-          >
-            Performance
-          </button>
-          <button
-            type="button"
-            class={`nav-btn${screen === 'logs' ? ' is-active' : ''}`}
-            onClick={() => setScreen('logs')}
-          >
-            Logs
-          </button>
-          <button
-            type="button"
-            class={`nav-btn${screen === 'settings' ? ' is-active' : ''}`}
-            onClick={() => setScreen('settings')}
-          >
-            Settings
-          </button>
-        </nav>
-      </header>
+      <AppHeader title={TITLES[screen]} onHome={screen === 'home' ? undefined : goHome} />
 
       <InstallHint />
+
+      {notice && <p class="notice notice-error">{notice}</p>}
 
       {recovered && (
         <p class="notice">
@@ -187,6 +239,8 @@ export function App({ recorder, repository, sharer, settingsStore }: AppProps) {
           permission={permission}
           canOpenSettings={isNativePlatform()}
           indicative={!isNativePlatform()}
+          wakeLock={wakeLock}
+          visit={performanceVisit}
           onRequestPermission={() => void handleRequestPermission()}
           onOpenSettings={() => void handleOpenSettings()}
           revision={revision}
@@ -200,13 +254,27 @@ export function App({ recorder, repository, sharer, settingsStore }: AppProps) {
         wantedLabel={wantedLabel}
       />
 
-      {screen === 'main' && (
+      {screen === 'home' && (
+        <HomeScreen
+          open={openLog}
+          permission={permission}
+          canOpenSettings={isNativePlatform()}
+          onRequestPermission={() => void handleRequestPermission()}
+          onOpenSettings={() => void handleOpenSettings()}
+          onOpenTracker={openTracker}
+          onLogs={() => setScreen('logs')}
+          onSettings={() => setScreen('settings')}
+        />
+      )}
+
+      {screen === 'gps' && (
         <MainScreen
           recorder={recorder}
           units={units}
           permission={permission}
           canOpenSettings={isNativePlatform()}
           lastLog={lastLog}
+          wakeLock={wakeLock}
           onRequestPermission={() => void handleRequestPermission()}
           onOpenSettings={() => void handleOpenSettings()}
           onLogsChanged={() => void refreshLogs()}

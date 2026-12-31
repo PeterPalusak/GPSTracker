@@ -54,10 +54,10 @@ body {
 .app-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--gap);
+  gap: 12px;
   padding: 10px 16px;
   border-bottom: 1px solid var(--line);
+  min-height: 56px;
 }
 
 .app-bar h1 {
@@ -67,24 +67,64 @@ body {
   letter-spacing: 0.01em;
 }
 
-.app-bar nav {
-  display: flex;
-  gap: 8px;
-}
-
-.nav-btn {
-  padding: 8px 14px;
+/* The Home icon: a plain square target, so it is easy to hit while driving. */
+.home-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: 10px;
   background: transparent;
-  color: var(--muted);
-  font-size: 0.9rem;
+  color: var(--text);
   cursor: pointer;
 }
 
-.nav-btn.is-active {
-  color: var(--text);
+/* --- Home screen ---------------------------------------------------------- */
+
+.home {
+  padding: 16px;
+  gap: 16px;
+}
+
+.home-status {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
   background: var(--surface-2);
+  color: var(--text);
+  text-align: center;
+}
+
+.home-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.home-btn-main {
+  min-height: 64px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 1.05rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.home-btn-main.is-live {
+  border-color: var(--accent, currentColor);
+}
+
+.home-btn-main:disabled {
+  color: var(--muted);
+  background: transparent;
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 /* --- Screen layout -------------------------------------------------------- */

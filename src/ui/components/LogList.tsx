@@ -47,11 +47,17 @@ export function LogList({ logs, selectedId, units, onSelect, onDelete }: LogList
                     unfinished
                   </span>
                 )}
-                {log.type === 'performance' && (
-                  <span class="badge" title="Recorded on the Performance screen">
-                    performance
-                  </span>
-                )}
+                {/* REQ-NAV-25: every row says which screen recorded it. */}
+                <span
+                  class="badge"
+                  title={
+                    log.type === 'performance'
+                      ? 'Recorded on the Performance screen'
+                      : 'Recorded on the GPS Tracker screen'
+                  }
+                >
+                  {log.type === 'performance' ? 'Performance' : 'GPS'}
+                </span>
               </span>
               <span class="log-row-meta">
                 {formatLogDateTime(log.startedAt)} · {distance.value} {distance.unit} ·{' '}

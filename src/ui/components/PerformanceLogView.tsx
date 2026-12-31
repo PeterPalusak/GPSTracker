@@ -2,7 +2,8 @@
  * A stored performance log, as shown in the log viewer (REQ-ACC-7, REQ-ACC-117).
  *
  * The vehicle can be changed here; the analysis is then run again for it.
- * Export is the performance form only: one PNG per event (§7.1), not GPX or KML.
+ * Export works as for any log (GPX, KML, CSV, from the list). The performance
+ * results can also be exported as one PNG per event (§7.1).
  */
 
 import { useState } from 'preact/hooks';

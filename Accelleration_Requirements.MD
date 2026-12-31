@@ -14,7 +14,7 @@
 
 | ID | Requirement |
 |---|---|
-| REQ-ACC-1 | The app shall provide an **Performance** screen, reached from the top navigation alongside **Logs** and **Settings**. The screen shall have two tabs: **Acceleration** and **Deceleration**. |
+| REQ-ACC-1 | The app shall provide an **Performance** screen, reached from the **Performance** button on the Home screen (REQ-NAV-24). The screen shall have two tabs: **Acceleration** and **Deceleration**. |
 | REQ-ACC-2 | The screen shall start a GPS log, record it, and on Stop analyse that log and populate both tabs. |
 | REQ-ACC-3 | The feature shall apply to a car, a motorcycle and a bicycle (REQ-GEN-1). The analysis shall not depend on vehicle type. |
 | REQ-ACC-4 | The feature shall measure **pure** phases only: stationary periods, and any phase in which the vehicle is neither accelerating nor braking, shall not contribute to the results. |
@@ -45,7 +45,7 @@
 
 | ID | Requirement |
 |---|---|
-| REQ-ACC-10 | The Performance screen shall have a **Start** control. Pressing it shall start GPS logging at once, without waiting for the readiness state in §3.3. |
+| REQ-ACC-10 | The Performance screen shall have a **Start** control. Pressing it shall start GPS logging at once, without waiting for the readiness state in §3.3. Entering the Performance screen from Home starts a performance log in the same way when none is open (REQ-NAV-24, REQ-NAV-27). |
 | REQ-ACC-11 | The new log shall be named as REQ-REC-2 (`yyyymmdd-hhmm`, UTC) and tagged as an performance log. |
 | REQ-ACC-12 | The gate of REQ-GPS-1 still applies. No position is recorded until the basic satellite fix is acquired. The readiness check of §3.3 is stricter and runs on top of it. |
 | REQ-ACC-13 | Every fix delivered after acquisition shall be stored as it arrives (REQ-STO-2), including fixes received before the readiness state is reached. Analysis decides which fixes it uses (§6.5). |
@@ -285,7 +285,7 @@ Each event carries a validity state: **Valid**, or **Flagged** with one or more 
 |---|---|
 | REQ-ACC-105 | A log shall carry a type: `route` (the main recorder, the default for existing logs) or `performance`. Logs started from the Performance screen are of type `performance`. |
 | REQ-ACC-106 | The type shall be shown in the Logs list, so that performance logs can be told apart from route logs. |
-| REQ-ACC-107 | Performance logs shall be stored, exported and deleted as any other log (REQ-EXP-1, REQ-NAV-8). |
+| REQ-ACC-107 | Performance logs shall be stored, exported and deleted as any other log (REQ-EXP-1, REQ-NAV-8), with the file-name suffix of REQ-NAV-35. |
 
 ### 10.2 Cached results
 

@@ -9,7 +9,7 @@
 import { useCallback, useState } from 'preact/hooks';
 import type { Recorder } from '../../app/recorder';
 import { useRecorderSnapshot } from '../../app/useRecorder';
-import { useWakeLock } from '../../app/useWakeLock';
+import type { UseWakeLockResult } from '../../app/useWakeLock';
 import { requiresConfirmation, type RecordingEvent } from '../../core/recordingMachine';
 import type { LogMeta, Units } from '../../core/types';
 import type { LocationPermission } from '../../platform/permissions';
@@ -26,6 +26,11 @@ interface MainScreenProps {
   canOpenSettings: boolean;
   /** Most recent finished log, for the idle statistics panel (REQ-STAT-3). */
   lastLog: LogMeta | null;
+  /**
+   * Held by the shell, not by this screen: leaving the screen during a
+   * recording must not release the screen wake lock (REQ-BG-1, REQ-NAV-30).
+   */
+  wakeLock: UseWakeLockResult;
   onRequestPermission: () => void;
   onOpenSettings: () => void;
   onLogsChanged: () => void;
@@ -37,6 +42,7 @@ export function MainScreen({
   permission,
   canOpenSettings,
   lastLog,
+  wakeLock,
   onRequestPermission,
   onOpenSettings,
   onLogsChanged,
@@ -44,10 +50,6 @@ export function MainScreen({
   const snapshot = useRecorderSnapshot(recorder);
   const [pending, setPending] = useState<RecordingEvent | null>(null);
   const [busy, setBusy] = useState(false);
-
-  // REQ-BG-1/REQ-BG-2: held while a log is open, through pauses as well,
-  // released on Stop or Cancel.
-  const wakeLock = useWakeLock(snapshot.recording !== 'idle');
 
   const apply = useCallback(
     async (event: RecordingEvent) => {
@@ -90,7 +92,8 @@ export function MainScreen({
   const open = snapshot.recording !== 'idle';
   const stats = open ? snapshot.stats : (lastLog?.stats ?? null);
   const caption = open ? snapshot.log?.name ?? null : lastLog?.name ?? null;
-  const blocked = permission === 'denied' && !open;
+  // REQ-PERM-1: any state other than granted shows Permit Location, unless a log is open.
+  const blocked = permission !== 'granted' && !open;
 
   return (
     <div class="screen">

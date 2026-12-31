@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { G_MPS2 } from '../../core/performance/constants';
 import { ACCEL_TARGETS } from '../../core/performance/targets';
+import { exportBaseName } from '../../core/export';
 import {
   chartSvg,
   eventChart,
@@ -124,7 +125,7 @@ export function PerformancePanel({ log, results, loading, kind, sharer }: Perfor
   const handleExport = () => {
     if (!sharer || !png || !log || active === null) return;
     const file: ExportFile = {
-      name: eventFileName(log.name, kind, active),
+      name: eventFileName(exportBaseName(log), kind, active),
       mimeType: 'image/png',
       text: '',
       bytes: png,
