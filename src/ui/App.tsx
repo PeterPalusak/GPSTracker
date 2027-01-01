@@ -4,11 +4,16 @@
  * ask for persistent storage, read the permission state).
  *
  * Navigation is a piece of state rather than a router. Every screen other
- * than Home is reached from Home and left through its Home icon
- * (REQ-NAV-21, REQ-NAV-22).
+ * than Home is reached from Home and left through its Home icon or the
+ * Android back button (REQ-NAV-21, REQ-NAV-22, REQ-NAV-37). Back on Home asks
+ * whether to shut down (REQ-NAV-38 to REQ-NAV-40).
  */
 
-import { useCallback, useEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { handleBack, type Screen } from '../app/backButton';
+import { shutDown } from '../app/shutdown';
+import { ConfirmDialog } from './components/ConfirmDialog';
+import { topDialog } from './dialogStack';
 import type { Recorder } from '../app/recorder';
 import { useOpenLog } from '../app/useOpenLog';
 import { useWakeLock } from '../app/useWakeLock';
@@ -22,7 +27,13 @@ import { kmhToMps } from '../core/performance/constants';
 import { formatSpeed } from '../core/format';
 import type { LogMeta } from '../core/types';
 import type { LogRepository } from '../data/logRepository';
-import { isNativePlatform, onAppResume, openAppSettings } from '../platform';
+import {
+  exitApp,
+  isNativePlatform,
+  onAppResume,
+  onBackButton,
+  openAppSettings,
+} from '../platform';
 import {
   queryLocationPermission,
   requestLocationPermission,
@@ -41,7 +52,7 @@ import { LogListScreen } from './screens/LogListScreen';
 import { MainScreen } from './screens/MainScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 
-export type Screen = 'home' | 'gps' | 'performance' | 'logs' | 'settings';
+export type { Screen };
 
 const TITLES: Record<Screen, string> = {
   home: 'GPS Logger',
@@ -82,6 +93,16 @@ export function App({
   const [recovered, setRecovered] = useState<LogMeta | null>(null);
   /** Bumped whenever stored logs change, so dependent screens reload. */
   const [revision, setRevision] = useState(0);
+  /** The "Do you want to shut down?" dialog is open (REQ-NAV-38). */
+  const [shutdownAsked, setShutdownAsked] = useState(false);
+  /** Shutdown was pressed and the open log is being saved (REQ-NAV-40). */
+  const [shutting, setShutting] = useState(false);
+  // A ref as well as state: a second tap can arrive before the re-render
+  // that disables the buttons.
+  const shuttingRef = useRef(false);
+  /** The screen now, for the back-button listener, which is registered once. */
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
 
   const { settings, update } = useSettings(settingsStore);
 
@@ -200,11 +221,66 @@ export function App({
     [openLog, permission, startTracker],
   );
 
-  /** The Home icon. */
+  /** The Home icon, and the Android back button on other screens (REQ-NAV-37). */
   const goHome = useCallback(() => {
     setNotice(null);
     setScreen('home');
   }, []);
+
+  // The Android back button (REQ-NAV-37, REQ-NAV-38). Registered once: the
+  // registration is asynchronous, so re-registering on every screen change
+  // could leave two listeners or none. The handler reads the screen from a ref.
+  useEffect(() => {
+    let disposed = false;
+    let dispose = () => {};
+    void onBackButton(() => {
+      try {
+        handleBack(screenRef.current, {
+          topDialog,
+          goHome,
+          askShutdown: () => setShutdownAsked(true),
+        });
+      } catch (e) {
+        // A failure here must not leave the back button doing nothing at all.
+        console.error('Back button handler failed', e);
+        goHome();
+      }
+    }).then((fn) => {
+      if (disposed) fn();
+      else dispose = fn;
+    });
+    return () => {
+      disposed = true;
+      dispose();
+    };
+  }, [goHome]);
+
+  /** Cancel in the Shutdown dialog, a tap outside it, or back (REQ-NAV-39). */
+  const cancelShutdown = useCallback(() => {
+    if (shuttingRef.current) return;
+    setShutdownAsked(false);
+  }, []);
+
+  /** Shutdown: save the open log, then close the app (REQ-NAV-40, D-B3). */
+  const confirmShutdown = useCallback(async () => {
+    if (shuttingRef.current) return;
+    shuttingRef.current = true;
+    setShutting(true);
+
+    const result = await shutDown({
+      // Read now, not from render state, so a stale value cannot skip the save.
+      isLogOpen: () => recorder.snapshot().recording !== 'idle',
+      stop: () => recorder.stop(),
+      exit: exitApp,
+    });
+
+    // Reached when saving failed, and in the browser, where exitApp does nothing.
+    shuttingRef.current = false;
+    setShutting(false);
+    setShutdownAsked(false);
+    if (!result.ok) setNotice(result.error);
+    void refreshLogs();
+  }, [recorder, refreshLogs]);
 
   return (
     <div class="app">
@@ -264,6 +340,18 @@ export function App({
           onOpenTracker={openTracker}
           onLogs={() => setScreen('logs')}
           onSettings={() => setScreen('settings')}
+        />
+      )}
+
+      {screen === 'home' && shutdownAsked && (
+        <ConfirmDialog
+          title="Do you want to shut down?"
+          message="A log that is running is saved first."
+          confirmLabel="Shutdown"
+          dismissLabel="Cancel"
+          busy={shutting}
+          onConfirm={() => void confirmShutdown()}
+          onDismiss={cancelShutdown}
         />
       )}
 

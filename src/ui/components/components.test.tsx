@@ -11,6 +11,7 @@ import render from 'preact-render-to-string';
 import { describe, expect, it } from 'vitest';
 import { emptyStats } from '../../core/statistics';
 import type { Stats } from '../../core/types';
+import { ConfirmDialog } from './ConfirmDialog';
 import { ControlButtons } from './ControlButtons';
 import { PermissionGate } from './PermissionGate';
 import { SignalIndicator } from './SignalIndicator';
@@ -201,5 +202,42 @@ describe('StatisticsPanel provisional and quality (REQ-STAT-21, REQ-STAT-22)', (
     expect(html).toContain('Data quality');
     expect(html).toContain('Excluded fixes');
     expect(html).not.toContain('Provisional until Stop');
+  });
+});
+
+describe('ConfirmDialog (REQ-REC-12a, REQ-NAV-38)', () => {
+  const base = {
+    title: 'Discard this ride?',
+    message: 'This cannot be undone.',
+    confirmLabel: 'Discard',
+    onConfirm: noop,
+    onDismiss: noop,
+  };
+
+  it('offers Keep as the safe choice by default, before the action', () => {
+    const html = render(<ConfirmDialog {...base} />);
+    expect(html).toContain('>Keep<');
+    expect(html.indexOf('>Keep<')).toBeLessThan(html.indexOf('>Discard<'));
+    expect(html).not.toContain('disabled');
+  });
+
+  it('asks to shut down with Cancel first and Shutdown second (REQ-NAV-38)', () => {
+    const html = render(
+      <ConfirmDialog
+        {...base}
+        title="Do you want to shut down?"
+        message="A log that is running is saved first."
+        confirmLabel="Shutdown"
+        dismissLabel="Cancel"
+      />,
+    );
+    expect(html).toContain('Do you want to shut down?');
+    expect(html).not.toContain('>Keep<');
+    expect(html.indexOf('>Cancel<')).toBeLessThan(html.indexOf('>Shutdown<'));
+  });
+
+  it('disables both buttons while the action runs (REQ-NAV-40)', () => {
+    const html = render(<ConfirmDialog {...base} busy />);
+    expect(html.match(/disabled/g)).toHaveLength(2);
   });
 });

@@ -100,3 +100,26 @@ export async function onAppResume(handler: () => void): Promise<() => void> {
   const listener = await App.addListener('resume', handler);
   return () => void listener.remove();
 }
+
+/**
+ * The Android back button (REQ-NAV-37, REQ-NAV-38).
+ *
+ * APK only (D-B1): the browser has no such button and its own back is left
+ * alone, so the web build registers nothing. Listening replaces Capacitor's
+ * default back behaviour, so every press reaches `handler`, and the app only
+ * closes through `exitApp`.
+ */
+export async function onBackButton(handler: () => void): Promise<() => void> {
+  if (!isNativePlatform()) return () => {};
+
+  const { App } = await import('@capacitor/app');
+  const listener = await App.addListener('backButton', () => handler());
+  return () => void listener.remove();
+}
+
+/** Close the app (REQ-NAV-40). Does nothing in the browser. */
+export async function exitApp(): Promise<void> {
+  if (!isNativePlatform()) return;
+  const { App } = await import('@capacitor/app');
+  await App.exitApp();
+}
